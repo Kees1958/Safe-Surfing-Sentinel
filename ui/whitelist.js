@@ -6,9 +6,10 @@
 
 import * as M from "../data/message-types.js";
 import { WHITELIST_FILE_NAME } from "../data/constants.js";
+import { ALLOW_SOURCE } from "../data/allow-categories.js";
 import { showStatus, showError, releaseStatus } from "./status-line.js";
 
-let sites = [];        // [{ site, sessionOnly }] — last list from the service worker
+let sites = [];        // [{ site, sessionOnly, source }] — last list from the service worker (source: "user" | "warning")
 let filter = "";        // current search text (lower-cased)
 let busy = false;       // guard: ignore actions while a request is in flight
 
@@ -46,6 +47,16 @@ function render() {
       tag.className = "session-tag";
       tag.textContent = "This session only";
       tag.title = "Already flagged as adult, an often-abused domain, or a risky TLD — whitelisting it lasts only until the browser next starts.";
+      row.append(tag);
+    }
+    // 1.0.3 — a WARNING-sourced row (added from a warning's "Always allow"/"Always ignore") only silences the
+    // one kind of warning that added it; everything else SSS watches for still runs on that site. A USER row
+    // (typed in above, or the popup's switch) needs no tag — it matches this page's own subtitle.
+    if (entry.source === ALLOW_SOURCE.WARNING) {
+      const tag = document.createElement("span");
+      tag.className = "source-tag";
+      tag.textContent = "From a warning";
+      tag.title = "Added by “Always allow”/“Always ignore” on a warning — only that one warning is silenced here, not every protection.";
       row.append(tag);
     }
     const remove = document.createElement("button");

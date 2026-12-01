@@ -32,6 +32,10 @@ body { width: auto; max-width: 640px; margin: 0 auto; padding: 24px var(--pad) 4
 .site-name { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--yellow);
   border: 1px solid var(--yellow); border-radius: 4px; padding: 1px 6px; flex-shrink: 0; }
+/* 1.0.3 — a WARNING-sourced row (core/site-locks.js ALLOW_SOURCE): same shape as .session-tag, a distinct
+   (non-cautionary) color so it doesn't read as another risk flag. */
+.source-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--link);
+  border: 1px solid var(--link); border-radius: 4px; padding: 1px 6px; flex-shrink: 0; }
 .remove-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 6px; flex-shrink: 0; }
 .remove-btn:hover { color: var(--block); }
 

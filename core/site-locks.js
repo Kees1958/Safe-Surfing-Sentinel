@@ -24,10 +24,18 @@
 //   removeSiteFromWhitelist(state, host)   — whitelist page's per-row remove
 //   clearWhitelist(state)                  — whitelist page "Delete all" (confirmed in the UI first)
 //   clearSessionWhitelist(state)           — chrome.runtime.onStartup: purge every session-only entry
-//   allowListSites(state)                  — [{ site, sessionOnly }], in add order
+//   allowListSites(state)                  — [{ site, sessionOnly, source }], USER entries (add order) then
+//                                            WARNING entries (see 1.0.3 note below)
 //   importWhitelist(state, hosts)          — whitelist page "Import": replaces the whole whitelist with a
 //                                            validated host array (invalid/duplicate entries dropped, capped)
 //   addToAllowList(state, category, host)  — "Always allow" / "Always ignore" in a warning (unchanged)
+//
+// 1.0.3 (owner decision 2026-12-01) — the Whitelist page shows sites from BOTH stores as one list, via
+// allowListSites()'s `source` field (data/allow-categories.js ALLOW_SOURCE): the real whitelist above (USER —
+// every protection off) and the three per-category "Always allow"/"Always ignore" lists addToAllowList() writes
+// to (WARNING — only that one warning's kind is silenced, folded into one row regardless of which of
+// Firewall/Scam/Tamper actually holds it). removeSiteFromWhitelist/clearWhitelist clear a site from BOTH stores,
+// so a row's ✕ always removes it completely no matter which source added it.
 //
 // Guards: siteLocks and siteLocksOrder are always changed together here (normalizeState() rebuilds them
 // together too), so they cannot drift apart. siteLocksSessionOnly is always a SUBSET of siteLocksOrder —
@@ -36,7 +44,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { LEVEL, SITE_LOCKS_CAP, ALLOW_CATEGORY_CAP, WHITELIST_CAP } from "../data/constants.js";
-import { ALLOW_CATEGORY, ALLOW_CATEGORY_ORDER } from "../data/allow-categories.js";
+import { ALLOW_CATEGORY, ALLOW_CATEGORY_ORDER, ALLOW_CATEGORIES_STORED, ALLOW_SOURCE } from "../data/allow-categories.js";
 import { isValidHost } from "../data/state-storage.js";
 import { isAutoElevated } from "./auto-levels.js";
 import { registeredDomain } from "../util/domain.js";
@@ -85,10 +93,32 @@ export function toggleWhitelist(state, site) {
   if (isLocked(state, site)) unlockSite(state, site); else whitelistSite(state, site);
 }
 
+// 1.0.3 — every category-list site NOT already covered by a full (USER) whitelist entry, deduplicated across
+// Firewall/Scam/Tamper (data/allow-categories.js ALLOW_SOURCE: the Whitelist page folds all three into one row).
+function warningOnlySites(state) {
+  const seen = new Set();
+  const out = [];
+  for (const c of ALLOW_CATEGORIES_STORED) {
+    for (const site of (state.allowCategories && state.allowCategories[c]) || []) {
+      if (!seen.has(site) && !isLocked(state, site)) { seen.add(site); out.push(site); }
+    }
+  }
+  return out;
+}
+// 1.0.3 — strips one site from every category list at once: a row on the Whitelist page never says which of
+// Firewall/Scam/Tamper it came from, so removing it must clear all three, not just whichever one actually held it.
+function removeFromAllowCategories(state, site) {
+  for (const c of ALLOW_CATEGORIES_STORED) {
+    const list = state.allowCategories && state.allowCategories[c];
+    if (Array.isArray(list) && list.includes(site)) state.allowCategories[c] = list.filter((s) => s !== site);
+  }
+}
 export function allowListSites(state) {
-  return state.siteLocksOrder
+  const user = state.siteLocksOrder
     .filter((s) => state.siteLocks[s] === LEVEL.ALLOW_ALL)
-    .map((site) => ({ site, sessionOnly: isSessionOnly(state, site) }));
+    .map((site) => ({ site, sessionOnly: isSessionOnly(state, site), source: ALLOW_SOURCE.USER }));
+  const warning = warningOnlySites(state).map((site) => ({ site, sessionOnly: false, source: ALLOW_SOURCE.WARNING }));
+  return [...user, ...warning];
 }
 
 // DOWNLOAD category removed (SSS 1.0.0) — every remaining category keys its entries by registered domain.
@@ -110,11 +140,12 @@ export function addSiteToWhitelist(state, host) {
 export function removeSiteFromWhitelist(state, host) {
   const site = normalizeWhitelistHost(host) || registeredDomain(String(host || ""));
   unlockSite(state, site);
+  removeFromAllowCategories(state, site);   // 1.0.3: a row can come from either source — the ✕ clears both
 }
 
 // Whitelist page "Delete all" (the UI confirms first).
 export function clearWhitelist(state) {
-  allowListSites(state).forEach(({ site }) => unlockSite(state, site));
+  allowListSites(state).forEach(({ site }) => { unlockSite(state, site); removeFromAllowCategories(state, site); });
 }
 
 // chrome.runtime.onStartup ONLY (a real browser start, never a plain service-worker restart) — purges every

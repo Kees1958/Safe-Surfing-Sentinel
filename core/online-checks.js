@@ -44,7 +44,7 @@ async function fetchWithTimeout(url, init, timeoutMs) {
 }
 
 // ── RDAP domain age ──────────────────────────────────────────────────────────
-async function checkRdap(site) {
+export async function checkRdap(site) {   // 5.2.0 (T3): exported — core/tamper-guard.js reuses this as-is
   if (!site || isIpHost(site)) return { status: CHECK_STATUS.SKIPPED };
   const na = domainAgeNotApplicable(site);                 // platform subdomain / ccTLD without RDAP: no call
   if (na) return { status: CHECK_STATUS.NOT_APPLICABLE, reason: na.text };

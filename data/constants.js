@@ -624,6 +624,11 @@ export const TAMPER_SENSITIVE_FACTOR = 1.5;    // banking/payment pages count he
 // now unreachable (ALWAYS_FROM already covers every level above ALLOW_ALL) — remove it if that intent
 // is ever confirmed fully gone, keep it if levels/regions come back as a user-facing setting later.
 export const TAMPER_SUSPICIOUS_WARN = Object.freeze({ ALWAYS_FROM: LEVEL.MILD, OUTSIDE_SAFER_FROM: LEVEL.SMART });
+// 5.2.0 (FP2, design doc "Tamper false positives on sign-in pages") — CONTEXT findings (data/tamper-rules.js
+// `context: true`: replaced built-ins, a hidden field, an invisible frame) say the page CHANGED something, not that
+// anything harmful happened. Alone they never warn: while a page has no other finding with points, its score is
+// capped one below the Suspicious minimum (derived — never a separate number to keep in step).
+export const TAMPER_CONTEXT_ONLY_MAX_SCORE = TAMPER_RATING_MIN_POINTS[TAMPER_RATING.SUSPICIOUS] - 1;
 // Which "found something" severity a tamper rating gives the icon (core/badge.js setTamperRating; the page's full
 // rating, own-warning signs included, on a closely watched page outside "Tamper: site") — SUSPICIOUS or worse turns
 // the toolbar icon orange (ICON_STATE.FOUND), same as a suspicious/dangerous site check.
@@ -754,6 +759,59 @@ export const TAMPER_SCRIPT_PROVIDERS = Object.freeze({
   hotjar:           ["hotjar.com"]
 });
 export const TAMPER_SCRIPT_TYPO = Object.freeze({ MIN_CHARS: 8, MAX_EDITS: 2 });
+// 5.2.0 (T1, design doc "Tamper false positives on sign-in pages") — a script host made up ENTIRELY of generic
+// infrastructure words (none of them a real provider's own brand name: "cdn-cookie.com", "gtm-statistic.com") — the
+// mark of a skimmer-style helper domain that borrows no real identity to typo-squat (imitatesProvider needs a real
+// name to squat on; this needs none). A real provider's domain always has at least one part that is its own brand,
+// so this never fires on one; neither does a built-in or popular-sites host (core/tamper-guard.js looksLikeGenericInfra).
+export const TAMPER_GENERIC_INFRA_WORDS = Object.freeze(["cdn", "cookie", "cookies", "gtm", "tag", "tags",
+  "tagmanager", "pixel", "pixels", "tracker", "trackers", "tracking", "stat", "stats", "statistic", "statistics",
+  "metric", "metrics", "analytic", "analytics", "widget", "widgets", "asset", "assets", "static", "cache", "script",
+  "scripts", "beacon", "beacons", "collector", "collect", "telemetry", "sync", "edge", "node", "proxy", "relay"]);
+export const TAMPER_GENERIC_INFRA_MIN_PARTS = 2;
+// 5.2.0 (T3, design doc "Domain age after a finding") — no lookup on page load (B11, no history): once a closely
+// watched page already has a finding naming a destination or an unknown script host, that host's domain AGE is
+// looked up (checkRdap(), core/online-checks.js — reused as-is, not copied) and arrives as an ordinary LATER finding
+// (core/tamper-guard.js maybeCheckDomainAge), exactly like the download check's late VirusTotal answer.
+export const TAMPER_RDAP_LOOKUPS_MAX_PER_PAGE = 5;      // guard (B6): at most this many RDAP calls per page
+export const TAMPER_RDAP_CACHE_CAP = 500;               // a host is asked once per session (oldest dropped)
+// 5.2.0 (FP4, design doc "Tamper false positives on sign-in pages" — host-filtering half only; the scoring half,
+// TAMPER_SIGN_IN_ORIGIN_FACTOR, is NOT ported: it depends on FP1's call-stack origin tracking, which SSS does not
+// have, and would otherwise default every finding on these pages to origin UNKNOWN — silently zeroing their risk).
+// Sign-in services whose own sign-in pages are recognised (exact host, https only), with the registered domains that
+// belong to the same owner (where their sign-in page loads scripts from and sends data to). On such a page: an
+// owner-group domain counts as the page's own site (core/tamper-guard.js isOwnSite) for script-host and destination
+// filtering only — a Microsoft-login-routed company sign-in page no longer flags the owner's own script hosts as a
+// "late script" or "suspicious script" sign. RULES for an entry: dedicated sign-in hosts of the service itself only —
+// never a host where customers get their own subdomain (auth0.com, okta.com tenants: a malicious tenant would
+// inherit the trust), and never an owner domain that hosts user content (googleusercontent.com, windows.net blob
+// storage stay out). `ownerCountryNames`: registered-domain names the owner holds under every country ending
+// (google.nl, google.co.uk).
+export const TAMPER_SIGN_IN_SERVICES = Object.freeze({
+  google: Object.freeze({
+    pages: Object.freeze(["accounts.google.com"]),
+    owners: Object.freeze(["google.com", "gstatic.com", "googleapis.com", "youtube.com", "ytimg.com"]),
+    ownerCountryNames: Object.freeze(["google"])
+  }),
+  microsoft: Object.freeze({
+    pages: Object.freeze(["login.microsoftonline.com", "login.live.com", "login.microsoft.com", "account.live.com"]),
+    owners: Object.freeze(["microsoft.com", "microsoftonline.com", "live.com", "msauth.net", "msftauth.net", "office.com",
+                           "microsoft365.com"]),
+    ownerCountryNames: Object.freeze([])
+  }),
+  apple: Object.freeze({
+    pages: Object.freeze(["appleid.apple.com", "idmsa.apple.com", "account.apple.com"]),
+    owners: Object.freeze(["apple.com", "icloud.com", "cdn-apple.com"]),
+    ownerCountryNames: Object.freeze([])
+  }),
+  yahoo: Object.freeze({
+    pages: Object.freeze(["login.yahoo.com"]),
+    owners: Object.freeze(["yahoo.com", "yimg.com"]),
+    ownerCountryNames: Object.freeze([])
+  })
+});
+// The ending of a country domain in `ownerCountryNames`: a two-letter country code, optionally after co./com. (co.uk).
+export const TAMPER_OWNER_COUNTRY_SUFFIX_RE = /^(?:(?:co|com)\.)?[a-z]{2}$/;
 // After a closely watched page is left for another page of the SAME site, keep watching closely this long (bank and
 // checkout flows hop between pages and redirects).
 export const TAMPER_COOLDOWN_MS = 60 * 1000;

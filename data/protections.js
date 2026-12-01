@@ -211,6 +211,7 @@ export const PROTECTION_KEY = Object.freeze({
   BLOCK_SUSPICIOUS_3P:     "blockSuspicious3p",
   BLOCK_3P_HTTP:           "block3pHttp",
   BLOCK_CLICK_FIX:         "blockClickFix",
+  BLOCK_INVISIBLE_FORM_FOCUS:   "blockInvisibleFormFocus",   // 5.2.0 (S1)
   WARN_SUSPICIOUS_SITES:   "warnSuspiciousSites",
   BLOCK_ABUSED_TLDS:       "blockAbusedTlds",
   BLOCK_SCP_PRIVACY:       "blockScpPrivacy",
@@ -290,7 +291,11 @@ export const PROTECTIONS = Object.freeze([
   // 5.1.5: the first support-scam sign (dialog loop, keyboard lock, fullscreen re-entry) sends the tab to the red warning
   // page; "Leave site?" is blocked only after such a sign (no typing detector any more).
   { key: PROTECTION_KEY.BLOCK_DIALOG_SPAM,       label: "Block browser-locker scams (popups, keyboard lock)", description: "Blocks browser-locker scams: endless popups, keyboard-lock tricks and fake full-screen support traps.",    fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
-  { key: PROTECTION_KEY.BLOCK_CLICK_FIX,         label: "Block ClickFix-style clipboard hijacking scams", description: "Blocks ClickFix scams that trick you into pasting malicious clipboard commands into Run or a terminal.",        fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },   // 4.7.0: + bridge → warning
+  { key: PROTECTION_KEY.BLOCK_CLICK_FIX,         label: "Block ClickFix-style clipboard hijacking scams", description: "Blocks ClickFix scams that trick you into pasting malicious clipboard commands into Run or a terminal, and blocks a page from swapping a crypto wallet address you copied for a different one.",        fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },   // 4.7.0: + bridge → warning; 5.2.0 (S3): + wallet-address swap
+  // 5.2.0 (S1) — DOM-based extension clickjacking (Tóth, DEF CON 33): ISOLATED world only (part of
+  // security/scam-guard-bridge.js); silent (no page is interrupted) — if Tamper protection is also on, its own
+  // "Hidden password or card field" sign already explains the page via the toolbar icon.
+  { key: PROTECTION_KEY.BLOCK_INVISIBLE_FORM_FOCUS, label: "Block invisible sign-in forms from triggering your password manager", description: "Stops a hidden password or card field from grabbing focus to open your password manager's fill menu, then hiding it so a click meant for that menu lands on the page instead.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   // 4.7.1: ISOLATED world only (security/consentfix-paste-guard.js); the warning goes through core/page-scam-guard.js.
   // 5.1.2 (user decision): next to blockClickFix — both are "paste this" scams.
   { key: PROTECTION_KEY.BLOCK_CONSENT_FIX,       label: "Block pasting a sign-in address into a website", description: "Blocks ConsentFix scams that trick you into pasting your own sign-in address into a fake consent box.",      fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },

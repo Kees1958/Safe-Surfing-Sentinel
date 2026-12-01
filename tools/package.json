@@ -1,6 +1,6 @@
 {
   "name": "sss-tools",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "description": "Build, verification and release tools for Safe Surfing Sentinel (never shipped).",

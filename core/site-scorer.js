@@ -51,7 +51,7 @@ function scaled(risk, base) {
 // data/scam-host-list.js (merged HaGeZi + Kees1958, 1.0.1). Same algorithm the old HostList.lookup()
 // used (full hostname, then drop one leftmost label at a time) — a handful of entries are themselves
 // 3+ labels (multi-label dyndns providers), so a plain two-label check would miss a subdomain of one of
-// those. A Set, built once, keeps each candidate check O(1) instead of scanning all 2775 entries.
+// those. A Set, built once, keeps each candidate check O(1) instead of scanning every entry.
 const SCAM_HOST_SET = new Set(SCAM_HOST_DOMAINS);
 function scamHostLookup(host) {
   if (!host) return null;
@@ -140,9 +140,13 @@ export function scoreLocal(url) {
         entries.push({ score: 0, label: sig.replace(SIGNAL_SUFFIX_RE, "").trim(), source: "SketchyUrl" });
       }
     }
-    const hostHit = scamHostLookup(host);
-    if (hostHit) entries.push({ score: scaled(SCORE.SCAM_HOST_RISK, SCORE.HOST_LIST_BASE), label: `Free-hosting / dynamic-DNS domain (${hostHit.matchedDomain})`, source: "HostList" });
     const domHit = SuspiciousDomains.lookup(host);
+    const risky = RiskyHostingSites.lookup(host);
+    // Next version (lists 2026.12.04-2): the block list now holds every source host, also those the two curated
+    // tables already rate (duckdns.org, transfer.sh, …). Same rule as HostList ("no double counting"): a host one
+    // of those tables rates is scored by that table only — so the site check scores exactly as before.
+    const hostHit = (domHit || risky) ? null : scamHostLookup(host);
+    if (hostHit) entries.push({ score: scaled(SCORE.SCAM_HOST_RISK, SCORE.HOST_LIST_BASE), label: `Free-hosting / dynamic-DNS domain (${hostHit.matchedDomain})`, source: "HostList" });
     const domHitIsSiteItself = !!domHit && (host === domHit.matchedDomain || host === WWW_PREFIX + domHit.matchedDomain);
     if (domHit && !domHitIsSiteItself) {
       const platform = DeliveryPatterns.isOpenPlatform(domHit.matchedDomain);
@@ -150,7 +154,6 @@ export function scoreLocal(url) {
                      label: platform ? `Hosted on a platform where anyone can publish, sometimes misused (${domHit.matchedDomain})`
                                      : `Domain has been misused in the past (${domHit.matchedDomain})` });
     }
-    const risky = RiskyHostingSites.lookup(host);
     // 4.5.0: data/active-threat-hosts.js — a host under active, observed abuse right now,
     // AND the URL looks like that campaign's actual delivery (archive/executable path,
     // plus a path-shape gate for github.com/gitlab.com, which also serve their entire

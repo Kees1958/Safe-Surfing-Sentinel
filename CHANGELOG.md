@@ -5,6 +5,8 @@ protection logic carries its own history in that project's own CHANGELOG.md / CH
 
 ## Next version (not released yet)
 
+**Never runs with an old service worker** (owner 2026-12-04): the popup compares the manifest version on disk with the version the service worker started with, and reloads the extension when they differ (`ui/stale-worker.js`). That happens when an unpacked folder is overwritten with a new version without pressing reload on chrome://extensions.
+
 **Same protections, same names and same order as 3P Matrix and 3D Matrix** (owner 2026-12-04). On every site, first what a page loads, then the data it sends out:
 - Block pages from reaching your local network
 - Block Web Bundles (bundled resources that hide code) — on every site, also the site's own Web Bundles

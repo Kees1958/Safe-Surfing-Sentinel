@@ -14,6 +14,7 @@ import { ICON_DIR, ICON_POPUP_LOGO_SIZE, SITE_STATUS, SITE_STATUS_TEXT,
 import { showError, releaseStatus } from "./status-line.js";
 import { WHITELIST_TAB } from "../data/protections.js";
 import { ALLOW_SOURCE } from "../data/allow-categories.js";
+import { reloadIfWorkerStale } from "./stale-worker.js";   // owner 2026-12-04: never run with an old service worker
 
 // ── Popup-only presentation constants (every switch/magic number here, once) ─
 const RISK_TEXT = Object.freeze({ [SEVERITY.SUSPECT]: "Suspicious site", [SEVERITY.PHISHING]: "Dangerous site" });
@@ -261,6 +262,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
     tab = t ? { id: t.id, url: t.url || "" } : null;
     model = await send(M.MSG_GET_POPUP_STATE);
+    if (await reloadIfWorkerStale(model.workerVersion)) return;   // an old service worker: the extension restarts
     render();
     renderBlockCount();                                         // 5.1.3: after the first render, never in its way
   } catch (e) {

@@ -392,7 +392,7 @@ function levelRules(group, safeTlds, opts) {
     if (saferRegionsApply(L) && safeTlds.length) {
       rules.push(rule(group, ID.SAFEZONE_ALLOW, PRIORITY.SAFEZONE_ALLOW, ALLOW, cond(sub, tp, { requestDomains: safeTlds, resourceTypes: [...RT.CODE] })));
     }
-    rules.push(...builtinAllowRules(group));
+    if (BUILTIN_EXEMPT_LEVELS.includes(L)) rules.push(...builtinAllowRules(group));   // whitelist: levels 2–3 only (owner 2026-12-04)
   }
 
   if (L === LEVEL.HIGH) {
@@ -401,7 +401,7 @@ function levelRules(group, safeTlds, opts) {
       ? { regexFilter: CDN_HOST_REGEX, isUrlFilterCaseSensitive: false }
       : { urlFilter: CDN_URL_FILTER_FALLBACK };
     rules.push(rule(group, ID.CDN_ALLOW, PRIORITY.CDN_ALLOW, ALLOW, cond(sub, tp, cdnMatch, { resourceTypes: [...RT.CODE] })));
-    rules.push(...builtinAllowRules(group));
+    if (BUILTIN_EXEMPT_LEVELS.includes(L)) rules.push(...builtinAllowRules(group));   // whitelist: levels 2–3 only (owner 2026-12-04)
   }
   return rules;
 }

@@ -19,6 +19,8 @@ licence; the notices here satisfy their attribution requirements.
 | **Public Suffix List** (Mozilla Foundation and contributors) | `lib/downloadsentinel/util/PublicSuffixList.default.js` + `PlatformSuffixes.default.js` | MPL 2.0 — https://publicsuffix.org/ — full text: https://mozilla.org/MPL/2.0/ |
 | **Chrome UX Report (CrUX)** top origins by Google — used for the lookalike-domain check | `lib/downloadsentinel/util/TopSitesFilter.default.js` (generated) | CC BY 4.0 — "CrUX datasets by Google are licensed under a Creative Commons Attribution 4.0 International License" — https://developer.chrome.com/docs/crux/methodology |
 | **AdGuard corelibs** `prevent-eval-if` (converted to a self-contained script) | `security/sec-noeval.js`; its siblings `security/sec-nofunction.js`, `sec-nosettimeout.js`, `sec-nosetinterval.js` reuse that script's structure and its obfuscation-shape test | GPLv3 — https://github.com/AdguardTeam/Scriptlets |
+| **GeoNames** country information (land neighbours) | `data/country-geo.js` (built in Shared_Extension_Utilities) — the safer regions' neighbouring countries | CC BY 4.0 — data by GeoNames, https://www.geonames.org (https://creativecommons.org/licenses/by/4.0/) |
+| **IANA tz database** (time-zone names → country) | `data/country-geo.js` — the safer regions' country for a language without one | Public domain — https://www.iana.org/time-zones |
 
 **Note on DownloadSentinel:** SSS 1.0.0 removed DownloadSentinel's own
 download-blocking feature and warning page (user decision, 2026-11-xx).

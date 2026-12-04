@@ -24,6 +24,8 @@ protection logic carries its own history in that project's own CHANGELOG.md / CH
 
 **WebAssembly is no longer blocked.** Chrome only recognises a WebAssembly file by its name (.wasm), so a renamed file got through anyway, and WebAssembly is always loaded by a script — which the script blocks above already stop. "Block 3P scripts, WebAssembly and frames from abused TLDs" is now "Block 3P scripts and frames from abused TLDs".
 
+**Data lists now come from Shared_Extension_Utilities** (owner 2026-12-04), the one place where the lists of Safe Surfing Sentinel, 3P Matrix, DownloadSentinel and 3D Matrix are made. They are the same lists 3P Matrix uses, so a few are newer than in 2.0.0: the high-risk site list (25 sites), the top-sites list, the Public Suffix List and the risky-platforms scores. The download-check code that Safe Surfing Sentinel never used was removed (13 files), and with it the full host-risk table: the suspicious-domains list it needs is still there.
+
 ## 2.0.0
 A major user-interface overhaul (owner 2026-12-03), plus the tamper-protection work ported from 3P Matrix 5.2.1.
 

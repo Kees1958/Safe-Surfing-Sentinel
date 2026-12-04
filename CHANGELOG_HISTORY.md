@@ -11,6 +11,15 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ## Next version (not released yet — the version number is set when the zip is made)
 
+- **Data lists from Shared_Extension_Utilities (owner 2026-12-04):** tools/sync-shared-lists.mjs (the shared master copy) +
+  tools/shared-lists.json — 18 files, lists 2026.12.04 (commit 442f879); `npm run check:lists` (hash per file, every copy
+  used, owner review per major). Not copied any more: lib/downloadsentinel/util/HostList.default.js (decision 3 — SSS uses only
+  its names, data/scam-host-list.js). Removed with it, unreachable from every entry point (import graph from background.js,
+  the ui pages and the manifest): protection/BrowserProtection, DnsThreatProtection, MimeCheck, ProtectionResult, RdapProtection,
+  StagingCheck; util/DangerousMimes, DnsPermissions, DownloadShape, DownloadTrust, FilenameAnalysis, HostList, ScriptExts.
+  data/exfil-channels.js takes the three messaging-bot channels from the shared data/messaging-bot-channels.js and adds its rule
+  ids (BOT_RULE_LOCAL_ID; a shared channel without one throws at load). Checks: test-every-site-rules, package-release,
+  e2e-every-site-exfil, e2e-exfil-channels — all pass.
 - **Every-site rows aligned with 3P Matrix and 3D Matrix (owner 2026-12-04):** one shared text table (labels, descriptions,
   order: local network · Web Bundles · plain HTTP · raw IPs/odd ports · abused TLDs code · live · suspicious domains code
   · live · exfiltration to abused TLDs · to suspicious domains · to messaging bots). data/protections.js: new keys

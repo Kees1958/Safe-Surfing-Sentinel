@@ -75,7 +75,7 @@ export const LEVEL = Object.freeze({
   ALLOW_ALL: 1,   // every protection off
   MILD:      2,   // the "on every site" group (e.g. blockAbusedTlds, blockExfilMessagingBots, blockConsentFix, warnSuspiciousSites, warnRiskyDownloads, warnPasswordForms, warnDeviceCodePages)
   SMART:     3,   // + the outside-safer-regions group, block 3P scripts/frames outside safer regions
-  HIGH:      4,   // + block 3P scripts/frames everywhere; CDN + built-in allowed; + the level 4–5 group (blockWebsockets/blockWebtransport/blockWebAssembly — 4.7.0; a 4th, inline-script blocking, shipped and was removed in 4.7.6 — see data/protections.js)
+  HIGH:      4,   // + block 3P scripts/frames everywhere; CDN allowed; + the level 4–5 group (blockWebsockets/blockWebtransport — 4.7.0; blockWebAssembly removed in SSS next version)
   STRICT:    5    // block 3P scripts/frames, no exceptions (4.2: never images/video/fonts/CSS)
 });
 export const LEVEL_MIN = LEVEL.ALLOW_ALL;
@@ -95,13 +95,12 @@ export const AUTO_LEVEL_RULES = Object.freeze([
 // SSS 2.0.0 (owner 2026-12-03: "make it match the panel") — what SSS blocks is exactly what the popup's Firewall tab
 // lists. These switches turn off the 3P Matrix mechanisms the panel does not show (true = the 3P Matrix behaviour):
 //   LEVEL_CODE_BLOCKS  — level 3/4 "block every 3P script and frame" (core/rule-builder.js levelRules)
-//   WASM_OUTSIDE_SAFER — blockWasmDubious's "3P WebAssembly from outside the safer regions" rule
 //   STATIC_HIGH_RISK   — the alsoHighRisk static half on the adult list (extra headers, network and script blocks);
 //   STATIC_HIGH_RISK_KEEP — protection keys whose static half still runs: the adult sites' scam protection "Block
 //                        redirects and dialogs from frames" (shown on the popup's Scam tab under the adult heading)
-// 3P WebAssembly from abused TLDs is blocked on every site with blockAbusedTlds (panel: "Block 3P scripts, WebAssembly
-// and frames from abused TLDs").
-export const SSS_EXTRA_BLOCKS = Object.freeze({ LEVEL_CODE_BLOCKS: false, WASM_OUTSIDE_SAFER: false, STATIC_HIGH_RISK: false,
+// SSS next version (owner 2026-12-04): no WebAssembly blocking any more (Chrome only sees a .wasm file by its name; WebAssembly
+// is always loaded by a script, which the script blocks stop).
+export const SSS_EXTRA_BLOCKS = Object.freeze({ LEVEL_CODE_BLOCKS: false, STATIC_HIGH_RISK: false,
   STATIC_HIGH_RISK_KEEP: Object.freeze(["blockRedirectsDialogs"]) });   // = PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS
 export const STATUS_OF_LEVEL = Object.freeze({ [LEVEL.ALLOW_ALL]: SITE_STATUS.OFF, [LEVEL.MILD]: SITE_STATUS.STANDARD });
 // Levels at which the safer-regions TLD list has any effect (spec 2026-10-16: level 3 only).
@@ -109,11 +108,12 @@ export const STATUS_OF_LEVEL = Object.freeze({ [LEVEL.ALLOW_ALL]: SITE_STATUS.OF
 // the outside-safer-regions group. Levels 4–5 apply that group on every site and ignore the list; levels 1–2
 // never used it. The popup shows the safer-regions panel and site label only at these levels.
 export const SAFER_REGIONS_LEVELS = Object.freeze([LEVEL.SMART]);
-// Levels at which the built-in whitelist (data/builtin-domains.js) is trusted: its 3P scripts/
-// frames are allowed AND a first-party visit to one of its hosts is exempt from blockHighRiskEval
-// and the outside-safer-regions group (and, for its payment hosts, from blockPaymentHandlers). Never level 2 or 5. Single switch
-// read by core/rule-builder.js and core/script-builder.js (4.2: was two private copies).
-export const BUILTIN_EXEMPT_LEVELS = Object.freeze([LEVEL.SMART, LEVEL.HIGH]);
+// Levels at which the built-in whitelist (data/builtin-domains.js) is applied (owner 2026-12-04, SSS next version: levels 2
+// and 3, never 4 or 5 — the same in 3P Matrix and 3D Matrix): its 3P scripts/frames are allowed by a level's 3P block,
+// the "on every site" protections do not block it (core/rule-builder.js whitelistPart), and a first-party visit to one
+// of its hosts is exempt from the outside-safer-regions group (and, for its payment hosts, from blockPaymentHandlers).
+// Single switch read by core/rule-builder.js and core/script-builder.js.
+export const BUILTIN_EXEMPT_LEVELS = Object.freeze([LEVEL.MILD, LEVEL.SMART]);
 
 // Index = level - 1. Colours are 3P-Matrix-lite's. SSS 1.0.0: there is no per-level icon set any more — every
 // warning dialog (ui/warning.js, ui/tamper-warning.html) now shows the single "something found" toolbar icon
@@ -185,11 +185,14 @@ export const RULE_LOCAL_ID = Object.freeze({
   SUSP_HOSTING_REGEX:   24,  // blockSuspicious3p — byethost* regex
   HTTP_3P:              30,  // block3pHttp — third-party plain HTTP
   SPAM_TLD_BLOCK:       40,  // blockAbusedTlds (L2+) — 3P scripts/frames from abused TLDs
+  SPAM_TLD_LIVE:        41,  // blockAbusedTldsLive (L2+, SSS next version) — 3P WebSocket/WebTransport from abused TLDs
+  SUSP_DOMAIN_CODE:     42,  // blockSuspiciousDomains (L2+, SSS next version) — 3P scripts/frames from data/scam-host-list.js
+  SUSP_DOMAIN_LIVE:     43,  // blockSuspiciousDomainsLive (L2+, SSS next version) — 3P WebSocket/WebTransport from that list
   L3_BLOCK_CODE:        50,  // L3 — block 3P scripts + frames
   SAFEZONE_ALLOW:       51,  // L3 — allow 3P code from safer-region TLDs
   L4_BLOCK_CODE:        60,  // L4 — block 3P scripts + frames (4.2: was "all except passive")
   CDN_ALLOW:            61,  // L4 — allow 3P code with "cdn" in host
-  CDN_WASM_ALLOW:       62,  // L4 — allow 3P WebAssembly with "cdn" in host (SSS 2.0.0)
+  // 62 was CDN_WASM_ALLOW (SSS 2.0.0) — retired in the next version with the WebAssembly blocks; id kept unused.
   L5_BLOCK_CODE:        70,  // L5 — block 3P scripts + frames, no exceptions (4.2: was every type)
   BUILTIN_ALLOW_SCRIPT: 80,  // L3/L4 — built-in whitelist, script-only domains
   BUILTIN_ALLOW_FRAME:  81,  // L3/L4 — built-in whitelist, frame-only domains
@@ -207,6 +210,8 @@ export const RULE_LOCAL_ID = Object.freeze({
   EXFIL_TELEGRAM_BOT:   140, // blockExfilMessagingBots — Telegram bot API
   EXFIL_DISCORD_HOOK:   141, // blockExfilMessagingBots — Discord webhooks
   EXFIL_SLACK_HOOK:     142, // blockExfilMessagingBots — Slack incoming webhooks
+  EXFIL_ABUSED_TLD:     143, // blockExfilAbusedTlds (SSS next version) — data sent (POST/PUT/PATCH) to an abused TLD
+  EXFIL_SUSP_DOMAIN:    144, // blockExfilSuspiciousDomains (SSS next version) — data sent to a suspicious domain
   EXFIL_FORM_MAIL:      150, // blockExfilWebServices — form-to-email services
   EXFIL_AUTOMATION:     151, // blockExfilWebServices — Power Automate / Logic Apps workflow triggers
   // 4.7.0 — levels 4–5 only, outside safer regions: new web-platform blocks (blockWebsockets/blockWebtransport/blockWebAssembly)
@@ -226,18 +231,15 @@ export const RULE_LOCAL_ID = Object.freeze({
   // header (31) or a page script (32/33) cannot reach. Same scope as their page mechanism; HR = static high-risk hosts.
   NET_WS:                    164, // blockWebsockets — block 3P WebSocket requests
   NET_WT:                    165, // blockWebtransport — block 3P WebTransport requests
-  NET_WASM:                  166, // blockWebAssembly — block 3P .wasm requests
+  // 166 was NET_WASM (blockWebAssembly) — retired in the next version; id kept unused.
   HDR_CSP_WS_SCRIPT:         167, // blockWebsockets — the same CSP on script responses: a worker started from one (incl. a
                                   // shared worker, whose WebSocket Chrome does not show to extensions) inherits the block
   HDR_HIGH_RISK_CSP_WS_SCRIPT: 177, // blockWebsockets (alsoHighRisk) — same, static high-risk hosts as the page
   NET_HIGH_RISK_WS:          174, // blockWebsockets (alsoHighRisk)
   NET_HIGH_RISK_WT:          175, // blockWebtransport (alsoHighRisk)
-  NET_HIGH_RISK_WASM:        176, // blockWebAssembly (alsoHighRisk)
-  // 5.0.5 — blockWasmDubious: 3P WebAssembly from a dubious host (any TLD) or from outside the safer regions
-  // 190 was WASM_DUBIOUS_HOST (data/scam-host-list.js hard block) — removed 1.0.2, see core/rule-builder.js.
-  // Left as a gap rather than renumbered or reused, so no stored/in-flight rule ID from an older build collides.
-  WASM_DUBIOUS_TLD:          191, // abused TLDs (their exceptions excluded)
-  WASM_OUTSIDE_SAFER:        192  // any host NOT on a safer-region TLD (built-in whitelist exempt at its levels)
+  // 176 was NET_HIGH_RISK_WASM — retired in the next version; id kept unused.
+  // 190–192 were the blockWasmDubious rules (WASM_DUBIOUS_HOST, WASM_DUBIOUS_TLD, WASM_OUTSIDE_SAFER) — retired; ids
+  // kept unused (SSS next version: no WebAssembly blocking).
 });
 export const MATRIX_RULE_ID_BASE = 900000;            // Show Matrix overrides: 900000 … 900000 + MATRIX_RULES_MAX - 1
 
@@ -246,7 +248,6 @@ export const PRIORITY = Object.freeze({
   LEVEL_BLOCK:       100,    // L3 / L4 3P scripts + frames block
   BUILTIN_ALLOW:     300,    // built-in whitelist
   CDN_ALLOW:         300,    // L4 cdn-host allow
-  CDN_WASM_ALLOW:    1001,   // L4 cdn-host WebAssembly allow: beats the WebAssembly blocks (SECURITY_BLOCK), not LOCALNET_BLOCK
   SPAM_TLD_BLOCK:    350,    // beats built-in/CDN allows
   SAFEZONE_ALLOW:    360,    // L3: safer regions override the abused-TLD block (spec)
   SECURITY_BLOCK:    1000,   // blockWebBundles, blockSuspicious3p, block3pHttp — beat every allow above
@@ -293,13 +294,11 @@ export const RT = Object.freeze({
   // Live connections (5.0.5: also blocked from abused TLDs at levels 2–3, and by blockWebsockets/blockWebtransport as a network rule).
   LIVE:     Object.freeze(["websocket", "webtransport"]),
   // Code + live connections from a dubious host: blockSuspicious3p (suspicious hosting) and, at levels 2–3, blockAbusedTlds.
-  CODE_AND_LIVE: Object.freeze(["sub_frame", "script", "websocket", "webtransport"]),
-  // How WebAssembly bytes arrive (fetch()/XHR from a page or a worker) — blockWasmDubious and blockWebAssembly (5.0.5).
-  WASM_FETCH: Object.freeze(["xmlhttprequest", "other"])
+  CODE_AND_LIVE: Object.freeze(["sub_frame", "script", "websocket", "webtransport"])
 });
-// 5.0.5 — a WebAssembly address: path ending in .wasm (query/fragment allowed). The content-type label
-// (application/wasm) would need DNR responseHeaders = Chrome 128; the manifest minimum is 120.
-export const WASM_URL_REGEX = "^[^?#]*\\.wasm([?#]|$)";
+// SSS next version (owner 2026-12-04) — the exfiltration blocks to abused TLDs / suspicious domains: the request methods that
+// SEND data. A GET can carry data in its address too, but every page load is a GET.
+export const EXFIL_METHODS = Object.freeze(["post", "put", "patch"]);
 
 // ── Third-party heuristics for DNR ───────────────────────────────────────────
 // 1.0.2 (owner decision 2026-11-26): only the two encrypted ports count as "usual" now — 80 and 8080
@@ -312,10 +311,6 @@ export const CDN_HOST_MARKER = "cdn";                                          /
 export const CDN_URL_FILTER_FALLBACK = "*" + CDN_HOST_MARKER + "*";               // L4 cdn allow when CDN_HOST_REGEX is unsupported (looser: whole URL)
 export const HTTP_URL_FILTER = "|http://";                                     // block3pHttp: plain-HTTP request URLs
 export const CDN_HOST_REGEX = "^[a-z][a-z0-9+.-]*://[^/]*cdn[^/]*(/|$)";        // "cdn" in host only
-// SSS 2.0.0 (owner 2026-12-03): on the adult sites (level 4) 3P WebAssembly from a "cdn" host is allowed too, like 3P
-// scripts and frames. HTTPS only, so the allow can never lift the plain-HTTP block; abused TLDs are excluded in the rule.
-export const CDN_WASM_REGEX = "^https://[^/]*" + CDN_HOST_MARKER + "[^/]*/[^?#]*\\.wasm([?#]|$)";   // "cdn" host + .wasm path
-export const CDN_WASM_URL_FILTER_FALLBACK = "|https://*" + CDN_HOST_MARKER + "*.wasm";               // when regex is unsupported (looser)
 export const IP_LITERAL_REGEX = "^[a-z]+://(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}([:/]|$)|\\[[0-9a-fA-F:]+\\])";
 // Any explicit port EXCEPT those in USUAL_PORTS (443, 8443) — one RE2 regex (no look-ahead available),
 // so no high-priority "allow usual ports" twin rule is needed (that twin would also have overridden

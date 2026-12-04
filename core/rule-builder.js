@@ -31,15 +31,16 @@
 
 import {
   LEVEL, GROUP_ID_STRIDE, RULE_LOCAL_ID as ID, PRIORITY, RT, PP_VALUE, SANDBOX_CSP_VALUE, CSP_NO_WS_VALUE,
-  CDN_HOST_REGEX, CDN_URL_FILTER_FALLBACK, CDN_WASM_REGEX, CDN_WASM_URL_FILTER_FALLBACK, HTTP_URL_FILTER, IP_LITERAL_REGEX, NON_STANDARD_PORT_REGEX, BYETHOST_REGEX, BUILTIN_EXEMPT_LEVELS,
-  WASM_URL_REGEX,
+  CDN_HOST_REGEX, CDN_URL_FILTER_FALLBACK, HTTP_URL_FILTER, IP_LITERAL_REGEX, NON_STANDARD_PORT_REGEX, BYETHOST_REGEX, BUILTIN_EXEMPT_LEVELS,
+  EXFIL_METHODS,
   MATRIX_RULE_ID_BASE, MATRIX_RULES_MAX, MATRIX_SCOPE, MATRIX_SCOPE_RESOURCE_TYPE, MATRIX_ACTION, MATRIX_SITE_ALL,
   TAB_BAND_RULES_MAX, LOG_PREFIX, SSS_EXTRA_BLOCKS
 } from "../data/constants.js";
 import { ruleGroups, tabBandGroups, highRiskTabGroups, isProtectionActive, isProtectionEnabled, saferRegionsApply, GROUP_KIND, allowSitesOf } from "./policy.js";
 import { ALLOW_CATEGORY } from "../data/allow-categories.js";
-import { PROTECTION_KEY, PROTECTION_BY_KEY } from "../data/protections.js";
-import { SPAM_TLDS, SPAM_TLD_EXCEPTIONS } from "../data/spam-tlds.js";
+import { PROTECTION_KEY, PROTECTION_BY_KEY, WHITELIST_EXEMPT } from "../data/protections.js";
+import { SCAM_HOST_DOMAINS } from "../data/scam-host-list.js";
+import { SPAM_TLD_EXCEPTIONS } from "../data/spam-tlds.js";
 import { effectiveAbusedTlds } from "./auto-levels.js";
 import { EXFIL_CHANNELS, EXFIL_GROUP } from "../data/exfil-channels.js";
 import { BUILTIN_BOTH, BUILTIN_SCRIPT_ONLY, BUILTIN_FRAME_ONLY, BUILTIN_ALL } from "../data/builtin-domains.js";
@@ -142,12 +143,10 @@ function onFor(state, group, L) {
 // 5.0.5 — blockWebsockets/blockWebtransport/blockWebAssembly as a network block, next to their page mechanism (CSP header / page script), which
 // cannot reach a worker loaded from its own URL or a shared worker (tested: a third-party WebSocket and WebAssembly
 // got through from both at level 4). One table for the level-gated rules and the static high-risk half.
-const WASM_REQUEST = Object.freeze({ regexFilter: WASM_URL_REGEX, isUrlFilterCaseSensitive: false, resourceTypes: [...RT.WASM_FETCH] });
 const NET_BLOCKS = Object.freeze([
   Object.freeze({ key: PROTECTION_KEY.BLOCK_WEBSOCKETS,   id: ID.NET_WS,   hrId: ID.NET_HIGH_RISK_WS,   match: Object.freeze({ resourceTypes: ["websocket"] }) }),
-  Object.freeze({ key: PROTECTION_KEY.BLOCK_WEBTRANSPORT, id: ID.NET_WT,   hrId: ID.NET_HIGH_RISK_WT,   match: Object.freeze({ resourceTypes: ["webtransport"] }) }),
-  Object.freeze({ key: PROTECTION_KEY.BLOCK_WEBASSEMBLY,  id: ID.NET_WASM, hrId: ID.NET_HIGH_RISK_WASM, match: WASM_REQUEST })
-]);
+  Object.freeze({ key: PROTECTION_KEY.BLOCK_WEBTRANSPORT, id: ID.NET_WT,   hrId: ID.NET_HIGH_RISK_WT,   match: Object.freeze({ resourceTypes: ["webtransport"] }) })
+]);   // SSS next version: blockWebAssembly's network rule removed with the protection
 const THIRD_PARTY = Object.freeze({ domainType: "thirdParty" });
 
 // SSS 2.0.0 (owner 2026-12-03): the static half runs only for the protections in SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK_KEEP
@@ -160,6 +159,17 @@ function staticHighRiskHosts(group) {
   return group.kind === GROUP_KIND.LOCKED
     ? HIGH_RISK_HOSTNAMES.filter((h) => group.sites.includes(h))
     : group.kind === GROUP_KIND.GLOBAL ? HIGH_RISK_HOSTNAMES.filter((h) => !group.sites.includes(h)) : [];   // never for TAB groups — host-scoped, not tab-scoped
+}
+
+// SSS next version (owner 2026-12-04) — the built-in whitelist on an "on every site" row, at BUILTIN_EXEMPT_LEVELS (2 and 3,
+// never 4 or 5), as the row's `whitelist` says (data/protections.js WHITELIST_EXEMPT). Same rule as 3D Matrix
+// core/protection-rules.js whitelistPart().
+function whitelistPart(key, L) {
+  if (!BUILTIN_EXEMPT_LEVELS.includes(L) || !BUILTIN_ALL.length) return {};
+  const how = PROTECTION_BY_KEY[key] && PROTECTION_BY_KEY[key].whitelist;
+  if (how === WHITELIST_EXEMPT.REQUEST) return { excludedRequestDomains: [...BUILTIN_ALL] };   // requests to it
+  if (how === WHITELIST_EXEMPT.PAGE) return { excludedInitiatorDomains: [...BUILTIN_ALL] };    // its own pages
+  return {};
 }
 
 // ── Protection rules (DNR / header mechanisms) ───────────────────────────────
@@ -175,7 +185,7 @@ function protectionRules(state, group, safeTlds) {
   const abusedTlds = effectiveAbusedTlds(state);
 
   if (on(PROTECTION_KEY.BLOCK_WEB_BUNDLES)) {                                           // 2
-    rules.push(rule(group, ID.WEBBUNDLE, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, { resourceTypes: ["webbundle"] })));
+    rules.push(rule(group, ID.WEBBUNDLE, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, whitelistPart(PROTECTION_KEY.BLOCK_WEB_BUNDLES, L), { resourceTypes: ["webbundle"] })));
   }
   if (on(PROTECTION_KEY.BLOCK_LOCAL_NETWORK)) {                                         // 4
     const base = cond(sub, { domainType: "thirdParty", resourceTypes: [...RT.ALL_SUB], excludedInitiatorDomains: [...LOCAL_NETWORK_INITIATOR_EXEMPT] });
@@ -184,7 +194,7 @@ function protectionRules(state, group, safeTlds) {
     rules.push(rule(group, ID.LOCALNET_IPV6,  PRIORITY.LOCALNET_BLOCK, BLOCK, cond(base, { regexFilter: buildLocalNetworkIpv6Regex(), isUrlFilterCaseSensitive: false })));
   }
   if (on(PROTECTION_KEY.BLOCK_SUSPICIOUS_3P)) {                                         // 6
-    const tp = cond(sub, { domainType: "thirdParty" });
+    const tp = cond(sub, { domainType: "thirdParty" }, whitelistPart(PROTECTION_KEY.BLOCK_SUSPICIOUS_3P, L));
     rules.push(rule(group, ID.SUSP_IP,         PRIORITY.SECURITY_BLOCK, BLOCK, cond(tp, { regexFilter: IP_LITERAL_REGEX, isUrlFilterCaseSensitive: false })));
     rules.push(rule(group, ID.SUSP_PORT_BLOCK, PRIORITY.SECURITY_BLOCK, BLOCK, cond(tp, { regexFilter: NON_STANDARD_PORT_REGEX, isUrlFilterCaseSensitive: false })));
     // SSS 1.0.1 (owner decision 2026-11-26): the Kees1958-list hard block (ID.SUSP_HOSTING) is gone — a
@@ -193,43 +203,43 @@ function protectionRules(state, group, safeTlds) {
     rules.push(rule(group, ID.SUSP_HOSTING_REGEX, PRIORITY.SECURITY_BLOCK, BLOCK, cond(tp, { regexFilter: BYETHOST_REGEX, isUrlFilterCaseSensitive: false, resourceTypes: [...RT.CODE_AND_LIVE] })));
   }
   if (on(PROTECTION_KEY.BLOCK_3P_HTTP)) {                                               // 7
-    rules.push(rule(group, ID.HTTP_3P, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, { urlFilter: HTTP_URL_FILTER, domainType: "thirdParty", resourceTypes: [...RT.ALL_SUB] })));
+    rules.push(rule(group, ID.HTTP_3P, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, whitelistPart(PROTECTION_KEY.BLOCK_3P_HTTP, L), { urlFilter: HTTP_URL_FILTER, domainType: "thirdParty", resourceTypes: [...RT.ALL_SUB] })));
   }
-  // 10: 3P scripts and frames from abused TLDs, every level ≥ 2. Level 5 skips it — its own
-  // code block (higher priority, no exceptions) already covers every such request.
-  // 5.0.5 (user decision): at levels 2–3 also their WebSocket/WebTransport connections; from level 4 protections
-  // 31/32 block every third-party one anyway (also as a network rule since 5.0.5), so 4 keeps scripts/frames only.
-  // 1.0.1 (owner decision 2026-11-26): `abusedTlds` above already excludes the user's own safer-regions
-  // TLDs — this rule used to block them unconditionally, with no exemption at all.
-  if (on(PROTECTION_KEY.BLOCK_ABUSED_TLDS) && L !== LEVEL.STRICT) {
-    rules.push(rule(group, ID.SPAM_TLD_BLOCK, PRIORITY.SPAM_TLD_BLOCK, BLOCK,
-      cond(sub, { domainType: "thirdParty", requestDomains: [...abusedTlds], excludedRequestDomains: [...SPAM_TLD_EXCEPTIONS],
-                  resourceTypes: [...(L < LEVEL.HIGH ? RT.CODE_AND_LIVE : RT.CODE)] })));
+  // Abused TLDs and suspicious domains (SSS next version, owner 2026-12-04 — the same in 3P Matrix and 3D Matrix): two rows per
+  // list, scripts and frames · WebSocket and WebTransport, at EVERY level from 2 (Strict too). `abusedTlds` excludes the
+  // user's own safer-region TLDs (core/auto-levels.js effectiveAbusedTlds, 1.0.1). No WebAssembly rule any more.
+  const abused = cond(sub, THIRD_PARTY, { requestDomains: [...abusedTlds], excludedRequestDomains: [...SPAM_TLD_EXCEPTIONS] });
+  if (on(PROTECTION_KEY.BLOCK_ABUSED_TLDS)) {
+    rules.push(rule(group, ID.SPAM_TLD_BLOCK, PRIORITY.SPAM_TLD_BLOCK, BLOCK, cond(abused, whitelistPart(PROTECTION_KEY.BLOCK_ABUSED_TLDS, L), { resourceTypes: [...RT.CODE] })));
   }
-  // 28 (5.0.5): 3P WebAssembly from a dubious host (any TLD) OR from outside the safer regions. Source-based (the
-  // requested host), so it applies on every page; a network rule, so it holds inside workers too. The safer-region
-  // TLDs and the built-in whitelist exempt the REQUESTED host at the levels where they apply (as for 3P scripts).
-  // 1.0.2 (owner decision 2026-11-26): ID.WASM_DUBIOUS_HOST (data/scam-host-list.js hard block) is gone —
-  // same reasoning as the 3P hard block it was modeled on (see BLOCK_SUSPICIOUS_3P above): a domain-list hit
-  // names a shared platform, not something about this specific request, so it stays a risk-score signal only
-  // (core/site-scorer.js, unchanged). WASM_DUBIOUS_TLD and WASM_OUTSIDE_SAFER are structural (TLD, region),
-  // not list-driven, and are unaffected.
-  // SSS 2.0.0 (owner 2026-12-03): 3P WebAssembly from abused TLDs on EVERY site, with blockAbusedTlds (its panel line
-  // names WebAssembly) — the same rule blockWasmDubious had at level 3, now one rule for both.
-  const wasm = cond(sub, THIRD_PARTY, WASM_REQUEST);
-  if ((on(PROTECTION_KEY.BLOCK_ABUSED_TLDS) && L !== LEVEL.STRICT) || on(PROTECTION_KEY.BLOCK_WASM_DUBIOUS)) {
-    rules.push(rule(group, ID.WASM_DUBIOUS_TLD,  PRIORITY.SECURITY_BLOCK, BLOCK, cond(wasm, { requestDomains: [...abusedTlds], excludedRequestDomains: [...SPAM_TLD_EXCEPTIONS] })));
+  if (on(PROTECTION_KEY.BLOCK_ABUSED_TLDS_LIVE)) {
+    rules.push(rule(group, ID.SPAM_TLD_LIVE, PRIORITY.SPAM_TLD_BLOCK, BLOCK, cond(abused, whitelistPart(PROTECTION_KEY.BLOCK_ABUSED_TLDS_LIVE, L), { resourceTypes: [...RT.LIVE] })));
   }
-  if (on(PROTECTION_KEY.BLOCK_WASM_DUBIOUS) && SSS_EXTRA_BLOCKS.WASM_OUTSIDE_SAFER) {
-    rules.push(rule(group, ID.WASM_OUTSIDE_SAFER, PRIORITY.SECURITY_BLOCK, BLOCK, cond(wasm,
-      saferRegionsApply(L) && safeTlds.length ? { excludedRequestDomains: safeTlds } : {},
-      BUILTIN_EXEMPT_LEVELS.includes(L) && BUILTIN_ALL.length ? { excludedRequestDomains: BUILTIN_ALL } : {})));
+  const suspicious = cond(sub, THIRD_PARTY, { requestDomains: [...SCAM_HOST_DOMAINS] });
+  if (SCAM_HOST_DOMAINS.length && on(PROTECTION_KEY.BLOCK_SUSPICIOUS_DOMAINS)) {
+    rules.push(rule(group, ID.SUSP_DOMAIN_CODE, PRIORITY.SPAM_TLD_BLOCK, BLOCK, cond(suspicious, whitelistPart(PROTECTION_KEY.BLOCK_SUSPICIOUS_DOMAINS, L), { resourceTypes: [...RT.CODE] })));
+  }
+  if (SCAM_HOST_DOMAINS.length && on(PROTECTION_KEY.BLOCK_SUSPICIOUS_DOMAINS_LIVE)) {
+    rules.push(rule(group, ID.SUSP_DOMAIN_LIVE, PRIORITY.SPAM_TLD_BLOCK, BLOCK, cond(suspicious, whitelistPart(PROTECTION_KEY.BLOCK_SUSPICIOUS_DOMAINS_LIVE, L), { resourceTypes: [...RT.LIVE] })));
+  }
+  // Data SENT (EXFIL_METHODS) to an abused TLD / a suspicious domain: blocked, and core/exfil-guard.js opens the site
+  // warning (data/exfil-channels.js ABUSED_TLDS / SUSPICIOUS_DOMAINS channels, by rule id) — as for messaging bots.
+  const sends = cond(sub, THIRD_PARTY, { resourceTypes: [...RT.ALL_SUB], requestMethods: [...EXFIL_METHODS] });
+  if (on(PROTECTION_KEY.BLOCK_EXFIL_ABUSED_TLDS)) {
+    rules.push(rule(group, ID.EXFIL_ABUSED_TLD, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sends, whitelistPart(PROTECTION_KEY.BLOCK_EXFIL_ABUSED_TLDS, L),
+      { requestDomains: [...abusedTlds], excludedRequestDomains: [...SPAM_TLD_EXCEPTIONS] })));
+  }
+  if (SCAM_HOST_DOMAINS.length && on(PROTECTION_KEY.BLOCK_EXFIL_SUSPICIOUS_DOMAINS)) {
+    rules.push(rule(group, ID.EXFIL_SUSP_DOMAIN, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sends, whitelistPart(PROTECTION_KEY.BLOCK_EXFIL_SUSPICIOUS_DOMAINS, L),
+      { requestDomains: [...SCAM_HOST_DOMAINS] })));
   }
   // 31–33 (5.0.5): the network half of the level-4–5 blocks (NET_BLOCKS above) — same exemptions as their page half
   // (outside safer regions, built-in whitelist at its levels), scoped by the requester so a worker counts as its page.
   const netScope = cond(sub, outsideSaferInitiators(L, safeTlds), THIRD_PARTY);
   for (const b of NET_BLOCKS) if (on(b.key)) rules.push(rule(group, b.id, PRIORITY.SECURITY_BLOCK, BLOCK, cond(netScope, b.match)));
-  if (on(PROTECTION_KEY.BLOCK_EXFIL_MESSAGING_BOTS)) rules.push(...exfilRules(group, EXFIL_GROUP.MESSAGING_BOTS, {}));        // every site
+  if (on(PROTECTION_KEY.BLOCK_EXFIL_MESSAGING_BOTS)) {                                                                       // every site
+    rules.push(...exfilRules(group, EXFIL_GROUP.MESSAGING_BOTS, whitelistPart(PROTECTION_KEY.BLOCK_EXFIL_MESSAGING_BOTS, L)));
+  }
   if (on(PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES)) {                                                                          // outside safer regions
     rules.push(...exfilRules(group, EXFIL_GROUP.WEB_SERVICES, outsideSaferInitiators(L, safeTlds)));
   }
@@ -391,13 +401,6 @@ function levelRules(group, safeTlds, opts) {
       ? { regexFilter: CDN_HOST_REGEX, isUrlFilterCaseSensitive: false }
       : { urlFilter: CDN_URL_FILTER_FALLBACK };
     rules.push(rule(group, ID.CDN_ALLOW, PRIORITY.CDN_ALLOW, ALLOW, cond(sub, tp, cdnMatch, { resourceTypes: [...RT.CODE] })));
-    // SSS 2.0.0 (owner 2026-12-03): 3P WebAssembly from a "cdn" host too — above the WebAssembly blocks (blockWebAssembly,
-    // its alsoHighRisk twin, blockWasmDubious's outside-safer rule), never for an abused TLD (WASM_DUBIOUS_TLD stays).
-    const cdnWasmMatch = opts.cdnRegexSupported
-      ? { regexFilter: CDN_WASM_REGEX, isUrlFilterCaseSensitive: false }
-      : { urlFilter: CDN_WASM_URL_FILTER_FALLBACK };
-    rules.push(rule(group, ID.CDN_WASM_ALLOW, PRIORITY.CDN_WASM_ALLOW, ALLOW,
-      cond(sub, tp, cdnWasmMatch, { resourceTypes: [...RT.WASM_FETCH], excludedRequestDomains: [...SPAM_TLDS] })));
     rules.push(...builtinAllowRules(group));
   }
   return rules;

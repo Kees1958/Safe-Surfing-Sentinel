@@ -9,6 +9,39 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## Next version (not released yet — the version number is set when the zip is made)
+
+- **Every-site rows aligned with 3P Matrix and 3D Matrix (owner 2026-12-04):** one shared text table (labels, descriptions,
+  order: local network · Web Bundles · plain HTTP · raw IPs/odd ports · abused TLDs code · live · suspicious domains code
+  · live · exfiltration to abused TLDs · to suspicious domains · to messaging bots). data/protections.js: new keys
+  blockAbusedTldsLive, blockSuspiciousDomains, blockSuspiciousDomainsLive, blockExfilAbusedTlds,
+  blockExfilSuspiciousDomains; `whitelist` per row (WHITELIST_EXEMPT REQUEST / PAGE / NONE); rows numbered 1–11, the
+  rest 12–17. ACTIVE_LIST_LEVEL_RULES: the WebSocket/WebTransport line is a row of its own now.
+- **Built-in whitelist at levels 2 and 3 (owner 2026-12-04):** BUILTIN_EXEMPT_LEVELS [3, 4] → [2, 3]; core/rule-builder.js
+  whitelistPart() applies it to every every-site row (requests to a whitelisted host; for messaging bots a whitelisted
+  site's own pages; never for the local network). Level 4/5 never get it.
+- **Abused TLDs / suspicious domains (data/scam-host-list.js):** scripts and frames (SPAM_TLD_BLOCK 40, SUSP_DOMAIN_CODE
+  42) · WebSocket and WebTransport (SPAM_TLD_LIVE 41, SUSP_DOMAIN_LIVE 43) at every level from 2 (the old level split —
+  live connections at 2–3 only — and the "not at level 5" exception are gone). Data sent (EXFIL_METHODS post/put/patch,
+  every sub-resource type): EXFIL_ABUSED_TLD 143, EXFIL_SUSP_DOMAIN 144, priority SECURITY_BLOCK.
+- **Site warning for the new exfiltration blocks:** data/exfil-channels.js channels abusedTld and suspiciousDomain (groups
+  ABUSED_TLDS / SUSPICIOUS_DOMAINS; rules built by rule-builder itself, not exfilRules()); their full lists feed
+  EXFIL_URL_PATTERNS (3226 patterns, whole-TLD patterns included — accepted by Chrome, e2e). core/rule-matcher.js replays
+  requestMethods (lower case; a request without a method never matches them), so a GET blocked elsewhere is never
+  taken for an exfiltration.
+- **WebAssembly removed (owner 2026-12-04):** keys blockWebAssembly and blockWasmDubious, security/sec-no-wasm.js, the
+  .wasm rules (NET_WASM, NET_HIGH_RISK_WASM, WASM_DUBIOUS_TLD, WASM_OUTSIDE_SAFER, CDN_WASM_ALLOW — ids kept unused),
+  WASM_URL_REGEX, RT.WASM_FETCH, CDN_WASM_*, SSS_EXTRA_BLOCKS.WASM_OUTSIDE_SAFER; tamper rule wrappedBy entry for the XHR
+  `response` getter (no protection wraps it any more).
+- **Tests:** tools/test-every-site-rules.mjs (unit: every row in the level-2 and level-3 groups, whitelist, Web Bundles on
+  every site, no WebAssembly rule, method-aware replay, warning channel; fault-verified: fails without the method check
+  and with the old whitelist levels) · tools/e2e-every-site-exfil.mjs (real Chromium: POST/beacon blocked with the right
+  site warning, GET not blocked, suspicious-domain script blocked, no service-worker error). tools/e2e-exfil-channels.mjs
+  still passes. Lint: only the four errors already in 2.0.0.
+- Consumer inventory: rule builder (DNR), rule-matcher (attribution), exfil-guard (warning by rule id), warning page
+  (label), background.js listener (URL patterns), popup active list (labels, order, ACTIVE_LIST_*), tamper rules
+  (wrappedBy), licences (THIRD_PARTY_LICENSES.md).
+
 ## 2.0.0
 Major version (owner 2026-12-03): the user-interface overhaul below — popup in Download Sentinel's family look, the
 active-protections panel, light/dark choice — together with the 3P Matrix 5.2.1 tamper port. Built up as "1.0.5" (never

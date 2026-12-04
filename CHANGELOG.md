@@ -3,6 +3,27 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## Next version (not released yet)
+
+**Same protections, same names and same order as 3P Matrix and 3D Matrix** (owner 2026-12-04). On every site, first what a page loads, then the data it sends out:
+- Block pages from reaching your local network
+- Block Web Bundles (bundled resources that hide code) — on every site, also the site's own Web Bundles
+- Block 3P requests sent over plain, unencrypted HTTP
+- Block 3P requests to raw IPs or odd ports
+- Block 3P scripts and frames from abused TLDs
+- Block 3P WebSocket and WebTransport from abused TLDs
+- **New:** Block 3P scripts and frames from suspicious domains
+- **New:** Block 3P WebSocket and WebTransport from suspicious domains
+- **New:** Block exfiltrating (phishing) data to abused TLDs
+- **New:** Block exfiltrating (phishing) data to suspicious domains
+- Block exfiltrating (phishing) data to messaging bots
+
+"Suspicious domains" is the list Safe Surfing Sentinel already used for its risk score: free hosting and dynamic-DNS services abused for phishing (HaGeZi DynDNS and Badware Hoster) and known suspicious sites (Kees1958). "Exfiltrating" means a page *sending* data there (a form in a frame, an upload, a beacon); reading from those sites is not blocked. When data is stopped, the red site warning explains it — the same as for messaging bots. Not covered: a form the page itself submits to another site (to Chrome that is a page visit).
+
+**The built-in whitelist is applied to prevent website breakage at levels 2 and 3** — to all of the protections above, and never at levels 4 and 5.
+
+**WebAssembly is no longer blocked.** Chrome only recognises a WebAssembly file by its name (.wasm), so a renamed file got through anyway, and WebAssembly is always loaded by a script — which the script blocks above already stop. "Block 3P scripts, WebAssembly and frames from abused TLDs" is now "Block 3P scripts and frames from abused TLDs".
+
 ## 2.0.0
 A major user-interface overhaul (owner 2026-12-03), plus the tamper-protection work ported from 3P Matrix 5.2.1.
 

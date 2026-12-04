@@ -9,6 +9,126 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## 2.0.0
+Major version (owner 2026-12-03): the user-interface overhaul below — popup in Download Sentinel's family look, the
+active-protections panel, light/dark choice — together with the 3P Matrix 5.2.1 tamper port. Built up as "1.0.5" (never
+zipped) and renamed to 2.0.0 before the first zip.
+Compare at 1.0.4. Changed zips: extension, tools, docs. Ported from 3P Matrix 5.2.1 — design: project doc
+"3P Matrix / Safe Surfing Sentinel — design: exfiltration channels (E1–E6)" (2026-12-03); the full technical record
+(E1–E6, what was verified in Chrome, known limits) is that project's CHANGELOG_HISTORY.md 5.2.1 entry, applied here
+unchanged in behaviour.
+
+- Files: `security/tamper-guard-page.js` (E1–E6, host-window handshake for blank frames; `reExec` captured here
+  because SSS has no FP1 block, where 3P Matrix captures it), `security/tamper-guard-bridge.js` (PAGE_RULES),
+  `data/tamper-rules.js` (`tgSecretToWorker`, `RTCDataChannel.prototype.send` target), `data/constants.js`
+  (`TAMPER_PEER_DEST_TOKEN`), `core/tamper-guard.js` (peer destination, RDAP skip for the token and IP addresses),
+  `data/protections.js` (`inheritedFrames` on `watchTamperSensitive`), `core/script-builder.js` (matchOriginAsFallback,
+  merge key), `core/apply-manager.js` (registration comparison).
+- SSS differences kept: no FP1 origin tracking (unchanged decision 2026-11-29); the new code does not depend on it.
+- Consumers checked: as in 3P Matrix 5.2.1; SSS's popup/badge show the rating only (unchanged); the Whitelist page is
+  unaffected (no new allow category).
+- Found while porting, not changed (pre-existing in 1.0.4): ESLint reports four unused imports — `PROTECTION_BY_KEY`,
+  `isWhitelisted` (background.js), `LEVEL_MIN` (core/policy.js), `LEVEL` (core/tamper-guard.js).
+
+- **UI (owner request 2026-12-03, after the port above):** popup rebuilt in Download Sentinel 3.6.2's layout
+  (`ui/popup.html/.css/.js`): banner by icon state (`BANNER_CLASS`; tokens `--banner-on/-found/-off` in
+  `ui/common.css`, mint instead of DS's amber), logo at `ICON_POPUP_LOGO_SIZE` (new constant; `ICON_UI_SIZE` now
+  only the warning dialog's), DS-style switch (42×22, knob travel derived from the sizes), full-width WHITELIST
+  button, "Tamper details" as a link above it. The switch is now `protectToggle`, checked = protected (was
+  `whitelistToggle`, checked = whitelisted); it still sends `MSG_TOGGLE_WHITELIST` (a toggle, so no service-worker
+  change). "Off on this site" is shown in the inactive red as DS's "disabled" labels. Empty detail / firewall lines
+  take no space (`:empty`).
+- **Contrast check (owner 2026-12-03):** switch colours computed against WCAG for UI components in both themes — on
+  #059669 dark / #047857 light, off #808080 dark / #6B7280 light (each track ≥ 3:1 against the page, the white knob
+  ≥ 3:1 against the track); the banners' white bold title passes the large-text 3:1 bar (mint 3.77, grey 4.83,
+  orange 5.18:1). Shared with Download Sentinel 3.6.2.
+- **Warning pages (owner 2026-12-03):** `--page-bg` #6B7280 in both themes (was near-black / light grey) and
+  `--backdrop-bg` transparent — ui/warning.html and ui/tamper-warning.html (they share warning.css); the dialog card
+  keeps the theme's colours. Same grey as Download Sentinel 3.6.2's warning default.
+- **Theme:** `ui/theme.js` (new, classic, in every page's `<head>`; the same file as DS's `pages/common/theme.js`,
+  key `sss-theme`) sets `<html data-theme>`; `ui/common.css`'s light set moved from a `prefers-color-scheme` media
+  query to `:root[data-theme="light"]` (Follow browser still resolves that query, now with a choice); Whitelist page
+  "Appearance" (`wireTheme()` in `ui/whitelist.js`). Verified in Chrome 158 for both extensions: Follow browser
+  follows a live scheme change, Light/Dark override it, a choice reaches open and new windows. README and
+  store/CWS-LISTING.md: the "entire configuration surface" sentence names the look choice.
+- Consumers checked: popup, whitelist, warning and tamper-warning pages (each loads theme.js before common.css);
+  `ICON_UI_SIZE` (warning dialog only now); README and store listing (above).
+- **Status and the active-protections list (owner 2026-12-03, "for users not interested in tech details"):**
+  `SITE_STATUS_TEXT` is one string per status ("Protection enabled" / "Protection disabled" / "Nothing to protect
+  here"); the detail line and `SITE_STATUS_OFF_SESSION_DETAIL` are gone (the Whitelist page still tags session-only
+  entries). In its place an information line ("Click to show what protections are active") opens `#activePanel`,
+  which replaces the popup content while open (banner stays; × or Esc closes): one tab per group of
+  `ACTIVE_LIST_GROUPS` (data/protections.js: Firewall, Scam, Tamper — `tabLabel` on the tab with the count, `title`
+  on hover; tab bar styled as 3P Matrix's Protections page; arrow keys switch tabs) plus a Whitelist tab
+  (`WHITELIST_TAB`: the sites from MSG_GET_WHITELIST, asked when the panel opens, at most `maxShown`, and "Edit the
+  whitelist…"). A protection tab lists ALL its protections, grouped by start level (`ACTIVE_LIST_LEVELS`, owner
+  2026-12-03: "On every site", level 3 "Domains on the much abused TLD list", level 4 "Top {count} most visited
+  adult websites" — count = the adult list's size, filled in by the view model). Information only (owner
+  2026-12-03): everything is shown alike, nothing dimmed per site; the tab shows its number of protections. Every protection is ONE line (owner):
+  while the panel is open the popup is `--panel-w` (470 px) wide, so 3P Matrix's longest name (67 characters) fits —
+  measured in Chrome with Inter, Segoe UI, Arial and DejaVu Sans: none of the 30 lines cut; an ellipsis is the guard. Protections by their `label` — the same short names as 3P
+  Matrix (checked: SSS's labels and descriptions equal 3PM's) — with the `description` as hover text; settings that
+  are no protection of their own (`ACTIVE_LIST_SKIP`: the scam master switch, the three tamper trigger ticks) are
+  left out. `core/script-builder.js exemptOn()` (new): the exemption rule of the content-script registrations
+  (safer regions, built-in exemptions) in one function, used by `runsOnLock`.
+
+- **Browser-locker dialogs (3P Matrix 5.2.1 fix, same files):** `security/scam-guard-page.js` alert, confirm and
+  prompt now share one closure and one press budget: up to `DIALOGS_PER_PRESS` (2) native dialogs per trusted
+  pointerdown/keydown, no activation time limit; unasked dialogs stay blocked and loops still raise the sign. A blocked
+  dialog shows a fixed "Popup blocked" notice in the top page (`security/scam-guard-bridge.js` dialog-notice part;
+  frames relay via the service worker, `MSG_DIALOG_BLOCKED` → `MSG_SHOW_DIALOG_NOTICE`). The dialog part is
+  3P Matrix's, byte-identical. Protection description updated.
+- **Tamper tab lists every sign (owner 2026-12-03):** core/view-models.js adds a section after the tamper protections: all
+  TAMPER_RULES rows from core/tamper-guard.js tamperView(), titled "Tamper detection heuristics look at", in place of
+  the "Enable tamper detection" row (WATCH_TAMPER_SENSITIVE added to ACTIVE_LIST_SKIP) (most points first; now also `context`, as in 3P Matrix), the
+  label (+ " — warns at once" for own-warning signs) with description + points (+ the context note) on hover; texts in
+  data/protections.js ACTIVE_LIST_TAMPER_SIGNS. Tab count = all rows (3 protections + 29 signs). ui/popup.css: a tab's
+  list scrolls past --panel-list-max (Chrome caps a popup at 600 px).
+- **Firewall tab names the level blocks (owner 2026-12-03):** data/protections.js ACTIVE_LIST_LEVEL_RULES (level 3 and
+  level 4 rows, label + hover text, kept in step with core/rule-builder.js levelRules) listed first under their level
+  heading (core/view-models.js); tab count 14 → 16. Owner, same day: the adult level shows "All protections above,
+  plus:" and one block row that also names blockWebAssembly (its own row hidden via ACTIVE_LIST_SKIP; the "cdn" allow
+  now also covers WebAssembly: BEHAVIOUR — new DNR allow CDN_WASM_ALLOW (id 62, priority 1001 above the WebAssembly
+  blocks, HTTPS + "cdn" host + .wasm path via CDN_WASM_REGEX, abused TLDs excluded) in the level-4 rules, and
+  security/sec-no-wasm.js accepts a cross-origin module from a "cdn" host (allowedSource)). blockWasmDubious label →
+  "Block 3P WebAssembly". BEHAVIOUR: blockWebsockets and blockWebtransport fromLevel HIGH → SMART (on abused-TLD
+  domains too; still on adult sites). ACTIVE_LIST_ORDER_FIRST puts WebAssembly, WebSocket, WebTransport first in a
+  level. 3P Matrix unchanged.
+- **Adult list (3P Matrix 5.2.1, same file):** + stripchat.com, chaturbate.com, − xgroovy.tv (24 → 25); the level-4
+  live video and chat may not work there (third-party hosts without "cdn" are blocked, and the WebSocket block lets a
+  page open live connections only to its own address); the hover text explains CDN instead (owner).
+- **Blocking = the panel (owner 2026-12-03, final):** data/constants.js SSS_EXTRA_BLOCKS { LEVEL_CODE_BLOCKS,
+  WASM_OUTSIDE_SAFER, STATIC_HIGH_RISK } all false — core/rule-builder.js levelRules returns no level-3/4 code block,
+  blockWasmDubious keeps only its abused-TLD rule, staticHighRiskHosts() and script-builder highRiskRegistrationsFor()
+  return nothing. Adult level: AUTO_LEVEL_RULES ADULT → LEVEL.SMART (core/auto-levels.js ADULT_LEVEL, used by
+  core/policy.js ruleGroups and core/script-builder.js), so adult sites = abused-TLD domains. WASM_DUBIOUS_TLD now also
+  with blockAbusedTlds (every site). Panel: every site "Block 3P scripts, WebAssembly and frames from abused TLDs" +
+  "Block 3P WebSocket and WebTransport from abused TLDs" (level row after BLOCK_ABUSED_TLDS); abused-TLD level lists
+  only its extra protections; adult level one row "All protections above". Earlier same-day steps (WebSocket/WebTransport
+  at level 3, the "cdn" WebAssembly allow CDN_WASM_ALLOW, the level-4 rows) are superseded: the cdn allow code stays
+  but is unreachable (no level-4 group). Checked in Node: adult group rules = abused-TLD group rules, no duplicate ids.
+  Then (owner): the adult sites keep their scam protection blockRedirectsDialogs — SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK_KEEP
+  ["blockRedirectsDialogs"]; core/rule-builder.js staticHalf(key) gates every static high-risk rule, so only
+  HDR_HIGH_RISK_CSP_SANDBOX remains, in the adult group (checked in Node). Scam tab lists it under the adult heading.
+- **Online-check timeout covers the body (owner review 2026-12-03):** core/online-checks.js fetchWithTimeout() cleared
+  its timer when the headers arrived; res.json() (RDAP) and res.arrayBuffer() (DNS) then ran without a limit. It now
+  takes a body reader (BODY_READER.JSON / .BINARY), reads a 2xx body inside the timer window and returns
+  { ok, status, body }; the timer is cleared after the body. Scoring unchanged. Node test with a fake server that
+  stalls after the headers: old code never settles, new code returns "unavailable / timeout" after RDAP_TIMEOUT_MS.
+- **Session ids restored strictly (owner review 2026-12-03, defensive):** core/session-map.js restored tab/download ids
+  with Number.parseInt, which reads "123abc" as 123 and "1.5" as 1. New parseSessionId(): only a whole non-negative
+  decimal integer (data/constants.js SESSION_ID_PATTERN) that is a safe integer; anything else is skipped. The unused
+  DECIMAL_RADIX import is gone from this module (other modules still use it). tools/test-session-map.mjs (3P Matrix
+  complete-check; also run against Safe Surfing Sentinel, same file): passes; the old code restored "123abc" → 123.
+- **Payment sweep (3P Matrix 5.2.1):** `data/builtin-domains.js` is 3P Matrix's file, byte-identical (PAYMENT 177 → 247).
+- **blockRedirectsDialogs (3P Matrix 5.2.1, owner decision):** fromLevel SMART → HIGH — the frame sandbox now runs
+  only in the adult-site group (LEVEL.HIGH), no longer on abused-TLD domains (LEVEL.SMART); the popup panel lists it
+  under "Top {count} most visited adult websites" automatically (view-models groups by fromLevel). Group title in
+  PROTECTION_GROUPS updated as in 3P Matrix.
+
+**tools 2.0.0:** new `e2e-exfil-channels.mjs` (SSS copy of 3P Matrix's 5.2.1 browser test: 22 cases, run at SSS's
+fixed level, control page `ui/popup.html`); `playwright` 1.47.2 added as a dev dependency, `npm run e2e:exfil`.
+
 ## 1.0.4
 Compare at 1.0.3. Changed zips: extension, docs. Own bug, found testing 1.0.3's ported Tamper signs on a
 real page (nrc.nl): clicking "Always ignore on this site" on a Tamper warning appeared to do nothing.

@@ -12,6 +12,8 @@
 //   popupModel(state, tabId, url)   — Promise (4.5.4: awaits the badge restore) — popup: whether this
 //                                     site is whitelisted, its automatic status, and the "This page"
 //                                     box (site risk, tamper rating, Continue once — 5.1.3, unchanged)
+//                                     SSS 2.0.0: + `active` — the protections that run on this site, in three groups
+//                                     (data/protections.js ACTIVE_LIST_GROUPS) → level groups → { label, description }
 //   firewallBlockCount(ruleIds)     — Promise<number> — 5.1.3: of the rules Chrome says matched in the tab (the popup's
 //                                     getMatchedRules), how many are block rules (all of 3P Matrix's block rules are firewall)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,8 +22,10 @@ import { SEVERITY, TAMPER_RATING, POPUP_RISK_REASONS_MAX, POPUP_MATCHED_RULES_MA
 import { TAMPER_RATING_LABEL, TAMPER_RULE_BY_ID } from "../data/tamper-rules.js";
 import { scoreLocal } from "./site-scorer.js";
 import { isAllowedOnce } from "./navigation-guard.js";
-import { pageRisk, pageFindings } from "./tamper-guard.js";
+import { pageRisk, pageFindings, tamperView } from "./tamper-guard.js";
 import { siteStatus } from "./policy.js";
+import { PROTECTIONS, ACTIVE_LIST_GROUPS, ACTIVE_LIST_SKIP, ACTIVE_LIST_LEVELS, ACTIVE_LIST_COUNT_TOKEN, ACTIVE_LIST_TAMPER_SIGNS, ACTIVE_LIST_LEVEL_RULES, ACTIVE_LIST_ORDER_FIRST, ACTIVE_LIST_ORDER_LAST, ACTIVE_LIST_WARN_LAST_TABS, ACTIVE_LIST_WARN_PREFIX, tabOf } from "../data/protections.js";
+import { HIGH_RISK_HOSTNAMES } from "../data/network-data.js";        // = core/auto-levels.js AUTO_ADULT_DOMAINS
 import { getCompiledRules } from "./apply-manager.js";
 import { isWhitelisted } from "./site-locks.js";
 import * as Badge from "./badge.js";
@@ -56,6 +60,54 @@ async function pageBox(tabId, url, p) {
 // SSS 1.0.0: no level, no groups, no counts — `whitelisted` is the popup's one switch, `status` is its
 // one status line (data/constants.js SITE_STATUS_TEXT; core/policy.js siteStatus — whitelist, else the
 // automatic reason: adult / abused-TLD / risky-domain / standard).
+// SSS 2.0.0 — the popup's "what protections are active" panel (information — everything is shown, owner 2026-12-03):
+// one tab per ACTIVE_LIST_GROUPS group; within a tab the protections (all but the settings in ACTIVE_LIST_SKIP) grouped
+// by the level they start at (ACTIVE_LIST_LEVELS; a level group without protections is left out). Each protection: its
+// short name (`label`) and explanation (`description`, shown on hover) — the same texts as 3P Matrix. `count` = the
+// tab's protections. Empty for a whitelisted site or a non-web page (no panel there).
+// Display order within a level: ACTIVE_LIST_ORDER_FIRST first (in its order), then the rest in PROTECTIONS order (stable).
+// ACTIVE_LIST_ORDER_LAST after everything else (in its order).
+function orderRank(x) {
+  const first = ACTIVE_LIST_ORDER_FIRST.indexOf(x.key);
+  if (first !== -1) return first;
+  const last = ACTIVE_LIST_ORDER_LAST.indexOf(x.key);
+  return last === -1 ? ACTIVE_LIST_ORDER_FIRST.length : ACTIVE_LIST_ORDER_FIRST.length + 1 + last;
+}
+// A row counts as a warning when its label starts with ACTIVE_LIST_WARN_PREFIX (warnings go last on some tabs).
+function isWarnRow(x) { return x.label.startsWith(ACTIVE_LIST_WARN_PREFIX); }
+function levelTitle(t) { return t.replace(ACTIVE_LIST_COUNT_TOKEN, String(HIGH_RISK_HOSTNAMES.length)); }
+// The Tamper tab's sign list (ACTIVE_LIST_TAMPER_SIGNS): one more section after the protections, every sign of the table.
+function tamperSigns() {
+  const T = ACTIVE_LIST_TAMPER_SIGNS;
+  const items = tamperView().rules.map((r) => ({
+    label: r.label + (r.warnsAtOnce ? T.atOnce : ""),
+    description: `${r.description} ${T.points.replace(T.pointsToken, String(r.points))}${r.context ? ` ${T.contextNote}` : ""}`
+  }));
+  return { title: T.title, items };
+}
+function activeProtections(p, whitelisted) {
+  if (!p || whitelisted) return [];
+  return ACTIVE_LIST_GROUPS.map((g) => {
+    const mine = PROTECTIONS.filter((x) => !ACTIVE_LIST_SKIP.includes(x.key) && tabOf(x) === g.tab);
+    const levels = ACTIVE_LIST_LEVELS.map((l, i) => {
+      const next = ACTIVE_LIST_LEVELS[i + 1];
+      const rows = ACTIVE_LIST_LEVEL_RULES.filter((r) => r.tab === g.tab && r.fromLevel === l.fromLevel);   // owner 2026-12-03
+      const inLevel = mine.filter((x) => x.fromLevel >= l.fromLevel && (!next || x.fromLevel < next.fromLevel))
+        .sort((a, b) => orderRank(a) - orderRank(b));
+      // a level row with `after` follows that protection; the others lead the level
+      let items = [...rows.filter((r) => !r.after), ...inLevel.flatMap((x) => [x, ...rows.filter((r) => r.after === x.key)])]
+        .map((x) => ({ label: x.label, description: x.description }));
+      if (ACTIVE_LIST_WARN_LAST_TABS.includes(g.tab)) {                 // owner 2026-12-03: warnings last (stable)
+        items = [...items.filter((x) => !isWarnRow(x)), ...items.filter(isWarnRow)];
+      }
+      return { title: levelTitle(l.title), items };
+    }).filter((l) => l.items.length);
+    if (g.tab === ACTIVE_LIST_TAMPER_SIGNS.tab) levels.push(tamperSigns());          // owner 2026-12-03: all signs too
+    const count = levels.reduce((n, l) => n + l.items.length, 0);
+    return { title: g.title, tabLabel: g.tabLabel, count, levels };
+  }).filter((g) => g.levels.length);
+}
+
 export async function popupModel(state, tabId, url) {
   await Badge.ready();
   const p = parseHttpUrl(url || "");
@@ -65,6 +117,7 @@ export async function popupModel(state, tabId, url) {
     host, site,
     scorable: !!p,
     whitelisted: p ? isWhitelisted(state, site) : false,
+    active: activeProtections(p, p ? isWhitelisted(state, site) : false),          // SSS 2.0.0
     status: p ? siteStatus(state, p) : null,
     page: await pageBox(tabId, url, p)                 // 5.1.3
   };

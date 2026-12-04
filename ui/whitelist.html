@@ -8,6 +8,8 @@
 <head>
 <meta charset="utf-8">
 <title>Safe Surfing Sentinel — Whitelist</title>
+<!-- SSS 2.0.0: theme first — sets <html data-theme> before the page is drawn (ui/theme.js) -->
+<script src="theme.js"></script>
 <link rel="stylesheet" href="common.css">
 <link rel="stylesheet" href="whitelist.css">
 </head>
@@ -17,8 +19,8 @@
     <div>
       <h1>Whitelist</h1>
       <p class="sub">Sites you've told Safe Surfing Sentinel to trust. Most have every protection off; a site
-        tagged "From a warning" only had that one warning silenced. Everything else is automatic — there is
-        nothing else to configure.</p>
+        tagged "From a warning" only had that one warning silenced. Everything else is automatic — the only
+        other choice is the look, under Appearance below.</p>
     </div>
   </header>
 
@@ -41,6 +43,17 @@
 
   <ul id="siteList" class="site-list"></ul>
   <p id="emptyText" class="empty-text" hidden>No sites on this list yet.</p>
+
+  <!-- SSS 2.0.0 (owner 2026-12-03): Appearance — the one other choice SSS offers (ui/theme.js) -->
+  <section class="appearance">
+    <div class="section-title">Appearance</div>
+    <div class="theme-choice" role="radiogroup" aria-label="Theme">
+      <label class="theme-option"><input type="radio" name="theme" value="system"><span>Follow browser</span></label>
+      <label class="theme-option"><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label class="theme-option"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+    <p class="theme-hint">Follow browser uses the light or dark setting of your browser or system. Applies to every Safe Surfing Sentinel window.</p>
+  </section>
 
   <!-- "Delete all" confirmation (no native confirm() — consistent styling, keyboard-safe) -->
   <div id="confirmDialog" class="confirm-backdrop" hidden>

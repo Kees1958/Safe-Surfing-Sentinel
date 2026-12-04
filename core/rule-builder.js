@@ -31,15 +31,15 @@
 
 import {
   LEVEL, GROUP_ID_STRIDE, RULE_LOCAL_ID as ID, PRIORITY, RT, PP_VALUE, SANDBOX_CSP_VALUE, CSP_NO_WS_VALUE,
-  CDN_HOST_REGEX, CDN_URL_FILTER_FALLBACK, HTTP_URL_FILTER, IP_LITERAL_REGEX, NON_STANDARD_PORT_REGEX, BYETHOST_REGEX, BUILTIN_EXEMPT_LEVELS,
+  CDN_HOST_REGEX, CDN_URL_FILTER_FALLBACK, CDN_WASM_REGEX, CDN_WASM_URL_FILTER_FALLBACK, HTTP_URL_FILTER, IP_LITERAL_REGEX, NON_STANDARD_PORT_REGEX, BYETHOST_REGEX, BUILTIN_EXEMPT_LEVELS,
   WASM_URL_REGEX,
   MATRIX_RULE_ID_BASE, MATRIX_RULES_MAX, MATRIX_SCOPE, MATRIX_SCOPE_RESOURCE_TYPE, MATRIX_ACTION, MATRIX_SITE_ALL,
-  TAB_BAND_RULES_MAX, LOG_PREFIX
+  TAB_BAND_RULES_MAX, LOG_PREFIX, SSS_EXTRA_BLOCKS
 } from "../data/constants.js";
 import { ruleGroups, tabBandGroups, highRiskTabGroups, isProtectionActive, isProtectionEnabled, saferRegionsApply, GROUP_KIND, allowSitesOf } from "./policy.js";
 import { ALLOW_CATEGORY } from "../data/allow-categories.js";
 import { PROTECTION_KEY, PROTECTION_BY_KEY } from "../data/protections.js";
-import { SPAM_TLD_EXCEPTIONS } from "../data/spam-tlds.js";
+import { SPAM_TLDS, SPAM_TLD_EXCEPTIONS } from "../data/spam-tlds.js";
 import { effectiveAbusedTlds } from "./auto-levels.js";
 import { EXFIL_CHANNELS, EXFIL_GROUP } from "../data/exfil-channels.js";
 import { BUILTIN_BOTH, BUILTIN_SCRIPT_ONLY, BUILTIN_FRAME_ONLY, BUILTIN_ALL } from "../data/builtin-domains.js";
@@ -150,6 +150,12 @@ const NET_BLOCKS = Object.freeze([
 ]);
 const THIRD_PARTY = Object.freeze({ domainType: "thirdParty" });
 
+// SSS 2.0.0 (owner 2026-12-03): the static half runs only for the protections in SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK_KEEP
+// (the adult sites' own scam protection, "Block redirects and dialogs from frames") unless STATIC_HIGH_RISK is on.
+function staticHalf(key) {
+  return !!PROTECTION_BY_KEY[key].alsoHighRisk &&
+    (SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK || SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK_KEEP.includes(key));
+}
 function staticHighRiskHosts(group) {
   return group.kind === GROUP_KIND.LOCKED
     ? HIGH_RISK_HOSTNAMES.filter((h) => group.sites.includes(h))
@@ -208,9 +214,13 @@ function protectionRules(state, group, safeTlds) {
   // names a shared platform, not something about this specific request, so it stays a risk-score signal only
   // (core/site-scorer.js, unchanged). WASM_DUBIOUS_TLD and WASM_OUTSIDE_SAFER are structural (TLD, region),
   // not list-driven, and are unaffected.
-  if (on(PROTECTION_KEY.BLOCK_WASM_DUBIOUS)) {
-    const wasm = cond(sub, THIRD_PARTY, WASM_REQUEST);
+  // SSS 2.0.0 (owner 2026-12-03): 3P WebAssembly from abused TLDs on EVERY site, with blockAbusedTlds (its panel line
+  // names WebAssembly) — the same rule blockWasmDubious had at level 3, now one rule for both.
+  const wasm = cond(sub, THIRD_PARTY, WASM_REQUEST);
+  if ((on(PROTECTION_KEY.BLOCK_ABUSED_TLDS) && L !== LEVEL.STRICT) || on(PROTECTION_KEY.BLOCK_WASM_DUBIOUS)) {
     rules.push(rule(group, ID.WASM_DUBIOUS_TLD,  PRIORITY.SECURITY_BLOCK, BLOCK, cond(wasm, { requestDomains: [...abusedTlds], excludedRequestDomains: [...SPAM_TLD_EXCEPTIONS] })));
+  }
+  if (on(PROTECTION_KEY.BLOCK_WASM_DUBIOUS) && SSS_EXTRA_BLOCKS.WASM_OUTSIDE_SAFER) {
     rules.push(rule(group, ID.WASM_OUTSIDE_SAFER, PRIORITY.SECURITY_BLOCK, BLOCK, cond(wasm,
       saferRegionsApply(L) && safeTlds.length ? { excludedRequestDomains: safeTlds } : {},
       BUILTIN_EXEMPT_LEVELS.includes(L) && BUILTIN_ALL.length ? { excludedRequestDomains: BUILTIN_ALL } : {})));
@@ -227,7 +237,7 @@ function protectionRules(state, group, safeTlds) {
   // high-risk hosts, so blockExfilWebServices applies to it regardless of the slider. Own rule ids
   // (EXFIL_FORM_MAIL_HR/EXFIL_AUTOMATION_HR) — exfilRules()'s own ids already belong to the ordinary
   // (level-gated) rule above and would collide if reused with a different condition in the same group.
-  if (!group.highRiskOnly && isProtectionEnabled(state, PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES) && PROTECTION_BY_KEY[PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES].alsoHighRisk) {
+  if (!group.highRiskOnly && isProtectionEnabled(state, PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES) && staticHalf(PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES)) {
     const hrHosts = staticHighRiskHosts(group);
     const HR_LOCAL_ID = Object.freeze({ [ID.EXFIL_FORM_MAIL]: ID.EXFIL_FORM_MAIL_HR, [ID.EXFIL_AUTOMATION]: ID.EXFIL_AUTOMATION_HR });
     if (hrHosts.length) {
@@ -248,7 +258,7 @@ function protectionRules(state, group, safeTlds) {
     const hrHosts = staticHighRiskHosts(group);
     if (hrHosts.length) {
       for (const b of NET_BLOCKS) {
-        if (isProtectionEnabled(state, b.key) && PROTECTION_BY_KEY[b.key].alsoHighRisk)
+        if (isProtectionEnabled(state, b.key) && staticHalf(b.key))
           rules.push(rule(group, b.hrId, PRIORITY.SECURITY_BLOCK, BLOCK, cond({ initiatorDomains: hrHosts }, THIRD_PARTY, b.match)));
       }
     }
@@ -292,7 +302,7 @@ function headerRules(state, group, safeTlds) {
     if (withMain) rules.push(rule(group, ID.HDR_PP_MAIN, PRIORITY.HEADERS, action, cond(hrMainScope(group), outsideSafe, { resourceTypes: ["main_frame"] })));
     rules.push(rule(group, ID.HDR_PP_SUB,  PRIORITY.HEADERS, action, cond(subScope(group),  outsideSafe, { resourceTypes: ["sub_frame"] })));
   }
-  // blockRedirectsDialogs: sandbox CSP on FRAMES (outside safer regions at level 3). 5.1.3 (owner): no longer on the
+  // blockRedirectsDialogs: sandbox CSP on FRAMES (levels 4–5 since 5.2.1, owner; was level 3 outside safer regions). 5.1.3 (owner): no longer on the
   // top page — a sandboxed top page loses its own "Leave site?" prompt, print() and dialogs, and its popups inherit
   // the sandbox; top-page dialog spam is Scam protection's dialog part (every site from level 2).
   if (on(PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS)) {
@@ -323,13 +333,13 @@ function headerRules(state, group, safeTlds) {
     if (hrHosts.length) {
       const hrCond = { requestDomains: hrHosts, resourceTypes: ["main_frame", "sub_frame"] };
       const hrPp = [];
-      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_SCP_PRIVACY)  && PROTECTION_BY_KEY[PROTECTION_KEY.BLOCK_SCP_PRIVACY].alsoHighRisk)  hrPp.push(PP_VALUE.PRIVACY);
-      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_SCP_SECURITY) && PROTECTION_BY_KEY[PROTECTION_KEY.BLOCK_SCP_SECURITY].alsoHighRisk) hrPp.push(PP_VALUE.SECURITY);
+      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_SCP_PRIVACY)  && staticHalf(PROTECTION_KEY.BLOCK_SCP_PRIVACY))  hrPp.push(PP_VALUE.PRIVACY);
+      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_SCP_SECURITY) && staticHalf(PROTECTION_KEY.BLOCK_SCP_SECURITY)) hrPp.push(PP_VALUE.SECURITY);
       if (hrPp.length) rules.push(rule(group, ID.HDR_HIGH_RISK_PP, PRIORITY.HEADERS, appendHeader("Permissions-Policy", hrPp.join(", ")), hrCond));
-      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS) && PROTECTION_BY_KEY[PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS].alsoHighRisk)
+      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS) && staticHalf(PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS))
         rules.push(rule(group, ID.HDR_HIGH_RISK_CSP_SANDBOX, PRIORITY.HEADERS, appendHeader("Content-Security-Policy", SANDBOX_CSP_VALUE),
           { ...hrCond, resourceTypes: ["sub_frame"] }));                              // 5.1.3: frames only, as above
-      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_WEBSOCKETS) && PROTECTION_BY_KEY[PROTECTION_KEY.BLOCK_WEBSOCKETS].alsoHighRisk) {
+      if (isProtectionEnabled(state, PROTECTION_KEY.BLOCK_WEBSOCKETS) && staticHalf(PROTECTION_KEY.BLOCK_WEBSOCKETS)) {
         rules.push(rule(group, ID.HDR_HIGH_RISK_CSP_WS, PRIORITY.HEADERS, appendHeader("Content-Security-Policy", CSP_NO_WS_VALUE), hrCond));
         rules.push(rule(group, ID.HDR_HIGH_RISK_CSP_WS_SCRIPT, PRIORITY.HEADERS, appendHeader("Content-Security-Policy", CSP_NO_WS_VALUE),
           { initiatorDomains: hrHosts, resourceTypes: ["script"] }));                       // 5.0.5 — see HDR_CSP_WS_SCRIPT
@@ -360,6 +370,7 @@ function levelRules(group, safeTlds, opts) {
   const rules = [];
   if (L < LEVEL.MILD) return rules;
 
+  if (!SSS_EXTRA_BLOCKS.LEVEL_CODE_BLOCKS && L !== LEVEL.STRICT) return rules;   // SSS 2.0.0 (owner): not in the panel
   if (L === LEVEL.STRICT) {                                              // L5: scripts + frames, no exceptions
     rules.push(rule(group, ID.L5_BLOCK_CODE, PRIORITY.STRICT_BLOCK, BLOCK, cond(sub, tp, { resourceTypes: [...RT.CODE] })));
     return rules;
@@ -380,6 +391,13 @@ function levelRules(group, safeTlds, opts) {
       ? { regexFilter: CDN_HOST_REGEX, isUrlFilterCaseSensitive: false }
       : { urlFilter: CDN_URL_FILTER_FALLBACK };
     rules.push(rule(group, ID.CDN_ALLOW, PRIORITY.CDN_ALLOW, ALLOW, cond(sub, tp, cdnMatch, { resourceTypes: [...RT.CODE] })));
+    // SSS 2.0.0 (owner 2026-12-03): 3P WebAssembly from a "cdn" host too — above the WebAssembly blocks (blockWebAssembly,
+    // its alsoHighRisk twin, blockWasmDubious's outside-safer rule), never for an abused TLD (WASM_DUBIOUS_TLD stays).
+    const cdnWasmMatch = opts.cdnRegexSupported
+      ? { regexFilter: CDN_WASM_REGEX, isUrlFilterCaseSensitive: false }
+      : { urlFilter: CDN_WASM_URL_FILTER_FALLBACK };
+    rules.push(rule(group, ID.CDN_WASM_ALLOW, PRIORITY.CDN_WASM_ALLOW, ALLOW,
+      cond(sub, tp, cdnWasmMatch, { resourceTypes: [...RT.WASM_FETCH], excludedRequestDomains: [...SPAM_TLDS] })));
     rules.push(...builtinAllowRules(group));
   }
   return rules;

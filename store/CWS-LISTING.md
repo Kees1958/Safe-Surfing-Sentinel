@@ -49,8 +49,8 @@ and gives you your browser back.
 
 ⚪ **One whitelist. That's it.** If Sentinel's being overly cautious on
 a site you trust, add it to the whitelist and it leaves that site
-alone. That's the entire configuration surface — because you shouldn't
-need a manual to feel safe online.
+alone. That's the entire configuration surface (apart from choosing a
+light or dark look) — because you shouldn't need a manual to feel safe online.
 
 **What it doesn't do:**
 

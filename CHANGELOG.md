@@ -3,6 +3,42 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.0.0
+A major user-interface overhaul (owner 2026-12-03), plus the tamper-protection work ported from 3P Matrix 5.2.1.
+
+**New look, same family as Download Sentinel**
+- **The popup now looks like Download Sentinel's:** a banner with the logo and name — mint when the site is protected, orange when something was found, grey when off — a switch row and a full-width WHITELIST button.
+- **The switch works the same way as in Download Sentinel:** on = protected (knob on the right, green), off = this site is on your whitelist (knob on the left, grey). It used to be the other way round.
+- **The popup now just says "Protection enabled" or "Protection disabled".** The technical line under it ("Standard protection", "Extra strict: …") is gone.
+- **New: "Click to show what protections are active"** opens a panel with tabs like 3P Matrix's Protections page: Firewall, Scam and Tamper — the protections by the same short names as 3P Matrix (hover over one for what it does), grouped by where they apply: on every site, on domains on the much abused TLD list, and on the most visited adult websites — and Whitelist, the sites you switched off, with a link to edit them. On the Tamper tab, "Enable tamper detection" is replaced by "Tamper detection heuristics look at" and the full list of signs it looks for (29), most serious first; hover over one for what it means and how many points it counts. A long list scrolls inside the panel. The Firewall tab says plainly what applies where: on every site, on domains on the much abused TLD list (every site plus extra protections), and on the adult websites ("All protections above").
+- **Warnings now sit on a dark grey background**, the same in light and dark theme and the same as Download Sentinel's.
+- **Choose light or dark:** new "Appearance" on the Whitelist page — Follow browser (the default), Light or Dark. Every Safe Surfing Sentinel window follows it at once.
+
+**Adult site list updated:** the live-cam sites Stripchat and Chaturbate were added and xgroovy.tv (a second domain of xgroovy.com, which stays) was removed — the top 25 most visited adult websites now.
+
+**Fixed: a site's own "Are you sure?" was answered Cancel without being shown** (reported on 3P Matrix: logging out of a pharmacy site did nothing)
+- "Block browser-locker scams" silenced every alert, confirm and prompt, so a logout, delete or "discard changes?" confirmation was cancelled silently. Now a popup you ask for with a click or key press is shown — up to two per press, with no time limit (a site that asks after a slow reply still gets its popup). Popups nobody asked for (on page load, from a timer on an untouched page) stay blocked, and a scam loop started by one click gets at most two popups before the red warning page. New safety net: when a popup is blocked, a short notice at the top of the page says so ("Popup blocked — click the button again if you expected one"); it never shows the page's own popup text.
+
+**Fixed: online checks could wait without a time limit.** The domain-age check and the DNS checks stopped their time limit as soon as a server started answering. A server that then stalled kept the check waiting. The time limit now runs until the whole answer has arrived (same scoring as before).
+
+**More payment providers recognised** (user report: a pharmacy paying through LCL's Sherlock's)
+- 70 payment services were added to the built-in list of trusted payment providers. Their payment pages, card fields and pay-later checkouts now load at every level where the built-in list applies, and the protections that skip known payment providers also skip them now. They cover France (Sherlock's, Mercanet, Axepta, Sogenactif, Monetico, Systempay, PayZen, Scellius, Up2pay, Payline, Alma), Switzerland (Datatrans, Saferpay), the Nordics (Nexi Checkout, Paytrail, Svea, Qliro), the rest of the EU (Viva Wallet, Barion, SimplePay, Paysera, Montonio, Autopay, PAYCOMET, Addon Payments, ifthenpay, easypay), the UK (Clearpay, ePDQ, Paysafe, SumUp), the US (Afterpay, Sezzle, Zip, Venmo, NMI, USAePay, Spreedly, VGS), Australia and New Zealand (Eway, SecurePay, PayWay, Pin Payments, Windcave, POLi) and South America (Mercado Pago in more countries, dLocal, EBANX, PayU Latam, Kushki, Culqi, Niubiz, Izipay, Wompi, ePayco, Pagar.me, iugu, Rede, Flow, Khipu, Payway/Decidir).
+
+**Simpler protection on adult websites and abused-TLD domains** (owner decision)
+- SSS now blocks exactly what the popup's Firewall tab lists. Adult websites get the protections of every site plus those of domains on the much abused TLD list — nothing more. The extra blocks they had (all 3P scripts and frames except "cdn" hosts, 3P WebSocket, WebTransport and WebAssembly from any site, and extra page headers) are gone, and abused-TLD domains no longer block every 3P script and frame. 3P scripts, frames, WebAssembly, WebSocket and WebTransport from abused TLDs stay blocked on every site (WebAssembly from abused TLDs is new on every site).
+
+**Changed: "Block redirects and dialogs from frames" now only on the top 25 most visited adult websites** (was also on domains on the much abused TLD list)
+- It locked every embedded frame, which could break a bank's 3-D Secure check or a payment provider's frame that has to send you back to the shop. Chrome itself already stops a frame from another site sending the page elsewhere without your click, and unwanted popups from frames are handled by "Block browser-locker scams" everywhere.
+
+**Tamper protection sees more ways your data can be sent out** (on closely watched pages, as before — it warns, it never blocks)
+- **Data sent as binary or as a file** (not as text) is now recognised: a password, card number, IBAN or recovery phrase in it still gives "… copied to another site".
+- **Direct browser-to-browser connections (WebRTC)** — a way card skimmers have hidden what they send — are now watched like other connections. The warning names the other side's address, or says "direct connection (WebRTC)".
+- **New blank frames and windows** a page opens itself no longer give it untouched, unwatched ways to send data: tamper protection now also runs inside them.
+- **New sign: "Data handed to background code" (40 points)** — a password, card number, IBAN or recovery phrase you typed passed to code running in the background (a worker), where it could be sent on unseen.
+- **Disguised copies** are recognised: written backwards or in hex, and a card number encoded in base64.
+- **Sending by opening a window, changing the page address, or submitting a form by script** is now checked too. Your own clicks on links and buttons are judged by the existing password-form and form-changed checks, as before.
+- Still not recognisable (stated plainly): data split into pieces or encrypted, and data passed to a frame of another site.
+
 ## 1.0.4
 - **Fixed: "Always ignore on this site" (Tamper warning) and "Always ignore"/"Always allow" (Scam/Firewall
   warnings) had no visible effect** — the site was in fact silenced for that one kind of warning, but there

@@ -1,6 +1,7 @@
 // ── ui/popup.js — Safe Surfing Sentinel toolbar popup controller ─────────────
 // Zero configuration (SSS 1.0.0): the only thing this popup lets the user change is the
-// whitelist switch for the site in the active tab. Everything else — the icon, the status
+// protection switch for the site in the active tab (SSS 2.0.0: on = protected, off = on the whitelist —
+// as Download Sentinel's switches: knob right and green when on). Everything else — the icon, the status
 // title/detail, the "This page" box, the firewall count — is a status report built from the
 // service worker's view model (core/view-models.js popupModel). Holds no business logic:
 // every change round-trips through the service worker, which returns the fresh view model.
@@ -8,15 +9,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import * as M from "../data/message-types.js";
-import { ICON_DIR, ICON_UI_SIZE, SITE_STATUS, SITE_STATUS_TEXT, SITE_STATUS_OFF_SESSION_DETAIL,
+import { ICON_DIR, ICON_POPUP_LOGO_SIZE, SITE_STATUS, SITE_STATUS_TEXT,
          ICON_STATE, SEVERITY, TAMPER_RATING, POPUP_MATCHED_RULES_MAX } from "../data/constants.js";
 import { showError, releaseStatus } from "./status-line.js";
+import { WHITELIST_TAB } from "../data/protections.js";
+import { ALLOW_SOURCE } from "../data/allow-categories.js";
 
 // ── Popup-only presentation constants (every switch/magic number here, once) ─
 const RISK_TEXT = Object.freeze({ [SEVERITY.SUSPECT]: "Suspicious site", [SEVERITY.PHISHING]: "Dangerous site" });
 const RISK_CLASS = Object.freeze({ [SEVERITY.SUSPECT]: "suspect", [SEVERITY.PHISHING]: "danger" });
 const LIST_JOIN = ", ";
 const BLOCK_COUNT_UNKNOWN = "";    // the count could not be asked (no activeTab grant, quota): nothing shown
+// SSS 2.0.0 — the banner's colour class per icon state (ui/popup.css .banner.state-*); ON keeps the base (mint).
+const BANNER_CLASS = Object.freeze({ [ICON_STATE.ON]: "banner", [ICON_STATE.FOUND]: "banner state-found",
+                                     [ICON_STATE.OFF]: "banner state-off" });
 function tamperCountText(t) { return `${t.ratingLabel} tamper ${t.findings === 1 ? "sign" : "signs"}: ${t.findings}`; }
 
 // ── Popup state (guarded: initialised empty, replaced wholesale per response) ─
@@ -45,14 +51,10 @@ async function act(type, extra, { reloadTab = false } = {}) {
   }
 }
 
-// The status text for a site: whitelisted (session-only detail when it applies), automatic, or "not a site".
+// The status text for a site (SSS 2.0.0: only whether protection is on): enabled, disabled, or "not a site".
 function statusTextFor(m) {
   if (!m.scorable) return SITE_STATUS_TEXT[SITE_STATUS.NOT_A_SITE];
-  const text = SITE_STATUS_TEXT[m.status.status] || SITE_STATUS_TEXT[SITE_STATUS.STANDARD];
-  if (m.status.status === SITE_STATUS.OFF && m.status.sessionOnly) {
-    return { title: text.title, detail: SITE_STATUS_OFF_SESSION_DETAIL };
-  }
-  return text;
+  return SITE_STATUS_TEXT[m.status.status] || SITE_STATUS_TEXT[SITE_STATUS.STANDARD];
 }
 
 // The toolbar-icon state this site's status maps to — mirrors core/badge.js iconStateOf() so the popup's
@@ -69,19 +71,137 @@ function render() {
   const m = model;
   if (!m) return;
 
-  $("statusIcon").src = `../${ICON_DIR}/${iconStateFor(m)}_${ICON_UI_SIZE}.png`;
+  const iconState = iconStateFor(m);
+  $("statusIcon").src = `../${ICON_DIR}/${iconState}_${ICON_POPUP_LOGO_SIZE}.png`;
+  $("banner").className = BANNER_CLASS[iconState];
   $("siteHost").textContent = m.host || "—";
 
-  const text = statusTextFor(m);
-  $("statusTitle").textContent = text.title;
-  $("statusDetail").textContent = text.detail;
+  $("statusTitle").textContent = statusTextFor(m);
+  $("statusTitle").className = m.scorable && m.whitelisted ? "status-label inactive" : "status-label";
+  renderActiveList(m.active || [], m.host);
 
-  const toggle = $("whitelistToggle");
-  toggle.checked = m.whitelisted;
+  const toggle = $("protectToggle");
+  toggle.checked = m.scorable && !m.whitelisted;              // on = protected (not on the whitelist)
   toggle.disabled = !m.scorable;
 
   renderPageBox(m.page);
   $("tamperDetailsBtn").hidden = !(m.page && m.page.tamper);
+}
+
+// SSS 2.0.0 — the information line (shown when something is active) opens a panel with one tab per protection group
+// (as on 3P Matrix's Protections page) plus the whitelist. In a protection tab: a heading per level group (when the tab
+// has more than one) and one bullet per protection — its short name, its explanation on hover (information: all shown
+// alike). Built with textContent only. The selected tab stays selected while the model is re-rendered.
+const PANEL_OPEN_CLASS = "panel-open";                      // ui/popup.css body.panel-open (the wider popup)
+let activeTab = 0;                                          // index of the selected tab (guarded against a shorter list)
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function tabButton(i, label, title, count) {
+  const b = el("button", "tab-btn", label);
+  b.type = "button";
+  b.id = `activeTab${i}`;
+  b.setAttribute("role", "tab");
+  b.setAttribute("aria-controls", `activePanel${i}`);
+  b.title = title;
+  b.append(el("span", "tab-count", String(count)));
+  b.addEventListener("click", () => selectTab(i));
+  return b;
+}
+function tabPanel(i) {
+  const panel = el("div", "active-group");
+  panel.id = `activePanel${i}`;
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", `activeTab${i}`);
+  return panel;
+}
+function protectionPanel(i, g) {
+  const panel = tabPanel(i);
+  for (const lv of g.levels) {
+    const box = el("div", "level-group");
+    if (g.levels.length > 1) box.append(el("h3", "level-title", lv.title));
+    const ul = el("ul");
+    ul.append(...lv.items.map((it) => {
+      const li = el("li", "", it.label);
+      li.title = it.description;
+      return li;
+    }));
+    box.append(ul);
+    panel.append(box);
+  }
+  return panel;
+}
+// The whitelist tab: the sites (at most WHITELIST_TAB.maxShown, then "… and N more"), and a button to the Whitelist page.
+function whitelistPanel(i, sites) {
+  const panel = tabPanel(i);
+  if (!sites.length) panel.append(el("p", "panel-note", "No sites on your whitelist."));
+  const ul = el("ul", "site-list");
+  ul.append(...sites.slice(0, WHITELIST_TAB.maxShown).map((entry) => {
+    const li = el("li", "", entry.site);
+    if (entry.source === ALLOW_SOURCE.WARNING) li.append(el("span", "site-tag", "from a warning"));
+    else if (entry.sessionOnly) li.append(el("span", "site-tag", "this session"));
+    return li;
+  }));
+  if (sites.length) panel.append(ul);
+  if (sites.length > WHITELIST_TAB.maxShown) panel.append(el("p", "panel-note", `… and ${sites.length - WHITELIST_TAB.maxShown} more`));
+  const edit = el("button", "link-btn", "Edit the whitelist…");
+  edit.type = "button";
+  edit.addEventListener("click", () => chrome.runtime.openOptionsPage());
+  panel.append(edit);
+  return panel;
+}
+let whitelistSites = [];                                    // last list from the service worker (asked when the panel opens)
+function renderActiveList(groups, host) {
+  $("activeToggle").hidden = groups.length === 0;
+  if (!groups.length) closeActive();
+  const tabCount = groups.length + 1;                       // + the whitelist tab
+  if (activeTab >= tabCount) activeTab = 0;
+  $("activeHost").textContent = host || "";
+  const wl = groups.length;
+  $("activeTabs").replaceChildren(...groups.map((g, i) => tabButton(i, g.tabLabel, g.title, g.count)),
+                                  tabButton(wl, WHITELIST_TAB.tabLabel, WHITELIST_TAB.title, whitelistSites.length));
+  $("activePanels").replaceChildren(...groups.map((g, i) => protectionPanel(i, g)), whitelistPanel(wl, whitelistSites));
+  selectTab(activeTab);
+}
+function selectTab(i) {
+  const tabs = $("activeTabs").children;
+  if (!tabs.length) return;
+  activeTab = (i + tabs.length) % tabs.length;                // wraps for the arrow keys
+  for (let k = 0; k < tabs.length; k++) {
+    const on = k === activeTab;
+    tabs[k].setAttribute("aria-selected", String(on));
+    tabs[k].tabIndex = on ? 0 : -1;
+    $(`activePanel${k}`).hidden = !on;
+  }
+  $("activeHint").hidden = activeTab === tabs.length - 1;     // the hover hint is about protections, not the whitelist
+}
+async function openActive() {
+  try { whitelistSites = (await send(M.MSG_GET_WHITELIST)).sites || []; } catch { whitelistSites = []; }
+  renderActiveList(model.active || [], model.host);
+  $("activePanel").hidden = false;
+  document.querySelector(".content").hidden = true;
+  document.body.classList.add(PANEL_OPEN_CLASS);              // wider popup: every protection name on one line
+  const tab = $("activeTabs").children[activeTab];
+  if (tab) tab.focus();
+}
+function closeActive() {
+  if ($("activePanel").hidden) return;
+  $("activePanel").hidden = true;
+  document.querySelector(".content").hidden = false;
+  document.body.classList.remove(PANEL_OPEN_CLASS);
+  $("activeToggle").focus();
+}
+function onActiveKey(e) {
+  if (e.key === "Escape") { e.preventDefault(); closeActive(); return; }
+  if (!e.target.classList || !e.target.classList.contains("tab-btn")) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault();
+    selectTab(activeTab + (e.key === "ArrowRight" ? 1 : -1));
+    $("activeTabs").children[activeTab].focus();
+  }
 }
 
 // 5.1.3 — "This page": each line only when it has something to say; the box hidden when none has.
@@ -123,7 +243,10 @@ async function renderBlockCount() {
 
 // ── Wiring ───────────────────────────────────────────────────────────────────
 function wire() {
-  $("whitelistToggle").addEventListener("change", () => act(M.MSG_TOGGLE_WHITELIST, {}, { reloadTab: true }));
+  $("activeToggle").addEventListener("click", openActive);       // SSS 2.0.0: the active-protections panel
+  $("activeClose").addEventListener("click", closeActive);
+  $("activePanel").addEventListener("keydown", onActiveKey);
+  $("protectToggle").addEventListener("change", () => act(M.MSG_TOGGLE_WHITELIST, {}, { reloadTab: true }));   // toggles the whitelist entry
   $("tamperDetailsBtn").addEventListener("click", async () => {
     try { await send(M.MSG_SHOW_TAMPER_DETAILS); window.close(); }
     catch (e) { showError($("popupStatus"), e, "Tamper details"); }

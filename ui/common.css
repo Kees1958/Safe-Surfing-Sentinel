@@ -37,9 +37,32 @@
   --suspect-text: #FDBA74;
   --danger-bg:    rgba(185, 28, 28, 0.18);
   --danger-text:  var(--block);
-  --page-bg:      #080A0F;                 /* ui/warning.html's <body> — a shade darker than --bg */
-  --backdrop-bg:  rgba(8, 10, 15, 0.78);    /* dialog overlay behind ui/warning.html's .backdrop */
+  /* SSS 2.0.0 (owner 2026-12-03): both warning pages (ui/warning.html, ui/tamper-warning.html — they share
+     warning.css) sit on the dark grey of the "off" banner, the SAME in light and dark theme and the same as Download
+     Sentinel 3.6.2's warning page default (#6B7280; was near-black / light grey). The overlay is clear so the grey
+     shows as is; the dialog card keeps the theme's own colours. */
+  --page-bg:      #6B7280;                 /* the warning pages' <body> */
+  --backdrop-bg:  transparent;             /* dialog overlay behind ui/warning.html's .backdrop */
   --block-strong: #FCA5A5;                 /* ui/whitelist.css .link-btn-danger:hover — a stronger/brighter --block */
+  /* SSS 2.0.0 — popup in Download Sentinel's family look (ui/popup.css): a coloured banner by state, DS-style
+     switches and a full-width button. Banner fills and the white text on them are the same in both themes
+     (white on each fill ≥ 3:1, large bold text with a shadow — as Download Sentinel's banner). */
+  --banner-on:     #059669;                /* protected: mint/emerald (DS uses amber/lime here) */
+  --banner-found:  #C2410C;                /* something found on this page: orange */
+  --banner-off:    #6B7280;                /* off on this site / not a web page: grey */
+  --on-fill:       #FFFFFF;                /* text on a banner or button fill */
+  --banner-shadow: rgba(0, 0, 0, 0.45);
+  /* Switch colours checked against WCAG (owner 2026-12-03: "when they pass", else uBD's light/dark template rules):
+     a switch is a UI component — track ≥ 3:1 against the page AND the white knob ≥ 3:1 against the track, both themes.
+     Dark: on #059669 3.91–5.01:1 / knob 3.77:1; off #808080 3.73–4.78:1 / knob 3.95:1.
+     Light (below): on #047857 4.98–5.48:1 / knob 5.48:1; off #6B7280 4.39–4.83:1 / knob 4.83:1.
+     (#10B981 failed in light, 2.30–2.54:1, and as the knob's background, 2.54:1; #646464 failed on DS's dark page.) */
+  --switch-on:     #059669;                /* switch on: mint green */
+  --switch-off:    #808080;                /* switch off: grey */
+  --knob:          #FFFFFF;
+  --knob-shadow:   rgba(0, 0, 0, 0.35);
+  --btn-bg:        #4B5563;                /* WHITELIST button (DS OPTIONS button) */
+  --inactive-text: #FF6450;                /* "Off on this site" label (DS rgb(255,100,80)) */
 }
 /* `color-scheme` must be declared explicitly, one value per branch (not just assumed from the
    media query above): without it Chrome renders native form-control chrome — placeholder text,
@@ -48,14 +71,15 @@
    low-contrast in the (previously dark-only) popup and whitelist pages. */
 :root { color-scheme: dark; }
 
-/* Follows the browser/OS colour scheme (manifest min_chrome_version 120 supports
-   prefers-color-scheme in extension pages) — one override block, every page themes together
+/* SSS 2.0.0: the light set below applies when ui/theme.js sets <html data-theme="light"> — the user's
+   choice on the Whitelist page (Follow browser — the default —, Light or Dark); "Follow browser" resolves
+   prefers-color-scheme there. Was a prefers-color-scheme media query (browser only, no choice).
+   One override block, every page themes together
    because every page's CSS reads these same custom properties and none hardcodes a colour.
    Every text/background pair below is checked against WCAG AA (4.5:1 normal text, 3:1 large/UI);
    ratios noted were a bare pass or needed adjusting — anything not noted already clears AA with
    headroom using the same shade reasoning as the dark palette above. */
-@media (prefers-color-scheme: light) {
-  :root {
+:root[data-theme="light"] {
     color-scheme: light;
     --bg:       #FFFFFF;
     --surface:  #F3F4F6;
@@ -85,10 +109,11 @@
     --suspect-text: #9A3412;
     --danger-bg:    rgba(248, 113, 113, 0.18);
     --danger-text:  var(--block);
-    --page-bg:      #F3F4F6;
-    --backdrop-bg:  rgba(15, 23, 42, 0.45);
     --block-strong: #991B1B;
-  }
+    --switch-on:     #047857;
+    --switch-off:    #6B7280;
+    --btn-bg:        #6B7280;
+    --inactive-text: #B91C1C;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--muted); font-family: var(--font); font-size: 13px; }

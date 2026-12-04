@@ -39,6 +39,10 @@
     // ── Settings (one place) ── copy of data/constants.js LOG_PREFIX: MAIN-world scripts cannot
     // import it. Kept equal by tools/check-shipped-terms.mjs (fails on any difference).
     const LOG_PREFIX = '[3PMCF]';
+    // SSS 2.0.0 (owner 2026-12-03): 3P WebAssembly from a host with this in its name is allowed, like 3P scripts and
+    // frames on the same sites (copy of data/constants.js CDN_HOST_MARKER — page scripts cannot import). Abused-TLD
+    // hosts stay blocked by the network rule (core/rule-builder.js CDN_WASM_ALLOW excludes them).
+    const CDN_HOST_MARKER = 'cdn';
 
     // ── init guard: install exactly once per realm ──────────────────────────────
     // Resource being guarded: Response.prototype.arrayBuffer, XMLHttpRequest.prototype.response and the WebAssembly
@@ -76,13 +80,16 @@
     // for a real network/compile error further down the chain.
     class WasmOriginBlocked extends Error {}
 
-    function sameOrigin(url) {
-        try { return new URL(url, location.href).origin === location.origin; }
+    function allowedSource(url) {
+        try {
+            const u = new URL(url, location.href);
+            return u.origin === location.origin || u.hostname.toLowerCase().includes(CDN_HOST_MARKER);   // SSS 2.0.0: cdn host
+        }
         catch { return true; }   // unparsable → fail open; this is a usability scope, not a security boundary
     }
 
     function tagIfCrossOrigin(buffer, url) {
-        if ( buffer instanceof ArrayBuffer && !sameOrigin(url) ) { CROSS_ORIGIN_BUFFERS.add(buffer); }
+        if ( buffer instanceof ArrayBuffer && !allowedSource(url) ) { CROSS_ORIGIN_BUFFERS.add(buffer); }
         return buffer;
     }
 
@@ -150,7 +157,7 @@
     // ── WebAssembly.instantiateStreaming() / compileStreaming(): block a cross-origin response ────────
     function checkStreamingOrigin(respOrPromise) {
         return Promise.resolve(respOrPromise).then((response) => {
-            if ( response && !sameOrigin(response.url || location.href) ) { throw new WasmOriginBlocked(); }
+            if ( response && !allowedSource(response.url || location.href) ) { throw new WasmOriginBlocked(); }
             return response;
         });
         // A genuine fetch/network rejection on respOrPromise is NOT caught here — it propagates unchanged.

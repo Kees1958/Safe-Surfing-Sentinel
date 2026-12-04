@@ -1,50 +1,75 @@
 <!DOCTYPE html>
 <!-- ── ui/popup.html — Safe Surfing Sentinel toolbar popup ───────────────────────
      Zero configuration (SSS 1.0.0): the only thing the user can change here is the
-     whitelist switch for the current site. Everything else is a status report —
+     protection switch for the current site (off = on the whitelist). Everything else is a status report —
      the icon colour already says most of it; this just explains it in words. ─── -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Safe Surfing Sentinel</title>
+<!-- SSS 2.0.0: theme first — sets <html data-theme> before the page is drawn (ui/theme.js) -->
+<script src="theme.js"></script>
 <link rel="stylesheet" href="common.css">
 <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header class="head">
-    <img id="statusIcon" class="status-icon" alt="" width="32" height="32">
-    <div class="head-text">
-      <div id="siteHost" class="site-host">—</div>
-      <div id="statusTitle" class="status-title">—</div>
+  <!-- SSS 2.0.0 (owner 2026-12-03): Download Sentinel's family look — a coloured banner (mint protected,
+       orange something found, grey off), DS-style switch rows and a full-width button. -->
+  <div id="banner" class="banner">
+    <img id="statusIcon" class="logo" alt="" width="48" height="48">
+    <span class="banner-text">Safe Surfing Sentinel</span>
+  </div>
+
+  <section class="content">
+    <div id="siteHost" class="site-host">—</div>
+
+    <!-- On = protected (knob right, green); off = on your whitelist (knob left, grey). -->
+    <div class="switch-row">
+      <label class="switch" title="Protection on this site">
+        <input type="checkbox" id="protectToggle">
+        <span class="slider" aria-hidden="true"></span>
+      </label>
+      <span id="statusTitle" class="status-label">—</span>
     </div>
-    <label class="switch" title="Off on this site">
-      <input type="checkbox" id="whitelistToggle">
-      <span class="slider" aria-hidden="true"></span>
-    </label>
-  </header>
 
-  <p id="statusDetail" class="status-detail"></p>
-  <p id="popupStatus" class="status-line" role="status" hidden></p>
+    <!-- SSS 2.0.0 (owner 2026-12-03): an information line that opens the list of protections active on this site,
+         in three groups with one-line, plain-language bullets (core/view-models.js activeProtections). -->
+    <button id="activeToggle" type="button" class="info-line" aria-haspopup="dialog" aria-controls="activePanel" hidden>
+      <span>Click to show what protections are active</span><span class="info-dot" aria-hidden="true">i</span>
+    </button>
+    <p id="popupStatus" class="status-line" role="status" hidden></p>
 
-  <section id="pageBox" class="page-box" hidden>
-    <div class="section-title">This page</div>
-    <p id="pageRisk" class="page-line" hidden>
-      <span id="pageRiskText"></span>
-      <span id="pageRiskWhy" class="page-why"></span>
-    </p>
-    <p id="pageTamper" class="page-line page-line-row" hidden>
-      <span id="pageTamperText"></span>
-      <span id="pageTamperWorst" class="page-one-line"></span>
-    </p>
-    <p id="pageContinued" class="page-line page-muted" hidden>Continuing once — protections resume on the next visit</p>
+    <section id="pageBox" class="page-box" hidden>
+      <div class="section-title">This page</div>
+      <p id="pageRisk" class="page-line" hidden>
+        <span id="pageRiskText"></span>
+        <span id="pageRiskWhy" class="page-why"></span>
+      </p>
+      <p id="pageTamper" class="page-line page-line-row" hidden>
+        <span id="pageTamperText"></span>
+        <span id="pageTamperWorst" class="page-one-line"></span>
+      </p>
+      <p id="pageContinued" class="page-line page-muted" hidden>Continuing once — protections resume on the next visit</p>
+    </section>
+
+    <p id="blockedText" class="blocked-text"></p>
+
+    <button id="tamperDetailsBtn" type="button" class="link-btn" hidden>Tamper details</button>
+    <button id="whitelistBtn" type="button" class="options-btn">WHITELIST</button>
   </section>
 
-  <p id="blockedText" class="blocked-text"></p>
-
-  <footer class="foot">
-    <button id="tamperDetailsBtn" type="button" class="link-btn" hidden>Tamper details</button>
-    <button id="whitelistBtn" type="button" class="link-btn">Whitelist…</button>
-  </footer>
+  <!-- SSS 2.0.0: the "what protections are active" panel — replaces the content while open (the banner stays);
+       three tabs as on 3P Matrix's Protections page, built by ui/popup.js renderActiveList(). -->
+  <section id="activePanel" class="active-panel" role="dialog" aria-labelledby="activeTitle" hidden>
+    <div class="panel-head">
+      <h2 id="activeTitle" class="panel-title">Active protections</h2>
+      <button id="activeClose" type="button" class="close-btn" aria-label="Close">×</button>
+    </div>
+    <div id="activeHost" class="panel-host"></div>
+    <div id="activeTabs" class="tab-bar" role="tablist" aria-label="Protections"></div>
+    <div id="activePanels"></div>
+    <p id="activeHint" class="panel-hint">Hover over a protection for what it does.</p>
+  </section>
 
   <script src="focus-ring.js" type="module"></script>
   <script src="popup.js" type="module"></script>

@@ -58,6 +58,8 @@ import { registeredDomain, isInDomainList, isIpHost, isPrivateHost } from "../ut
 export const AUTO_ADULT_DOMAINS = HIGH_RISK_HOSTNAMES;
 
 const RULE_BY_SOURCE = Object.freeze(Object.fromEntries(AUTO_LEVEL_RULES.map((r) => [r.source, r])));
+// SSS 2.0.0: the level the adult group runs at (core/policy.js ruleGroups, core/script-builder.js) — one source.
+export const ADULT_LEVEL = RULE_BY_SOURCE[AUTO_LEVEL_SOURCE.ADULT].level;
 
 function safeZoneTlds(state) {
   return (state && state.safeZone && Array.isArray(state.safeZone.tlds)) ? state.safeZone.tlds : [];

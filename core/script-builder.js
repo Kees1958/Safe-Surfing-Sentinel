@@ -26,7 +26,9 @@
 // trustedExempt host list (blockPaymentHandlers: payment hosts), at the same levels (3–4, never 2 or 5).
 // Safer regions only count at SAFER_REGIONS_LEVELS (level 3); levels 4–5 run every
 // protection on every site except the built-in whitelist (3, 4 only). Every script: MAIN
-// world, all frames, document_start, persisted across sessions.
+// world, all frames, document_start, persisted across sessions. 5.2.1 (E3): a protection with `inheritedFrames` also
+// sets matchOriginAsFallback (blank frames that take the page's origin); that flag is part of the merge key, so a
+// protection without it never gains it by merging.
 // 4.5.4 (perf P5): registrations that end up with the SAME matches + excludeMatches are merged into one
 // (groupRegistrations): Chrome matches every registration's patterns against every frame and keeps a copy
 // of each list in every renderer, so five protections repeating the same ~320-site exclude list cost five
@@ -48,7 +50,7 @@
 // data/protections.js' 4.7.0 alsoHighRisk comment — so there is no dynamic counterpart here.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { SCRIPT_ID_PREFIX, SCRIPT_ID_SUFFIX, SCRIPT_ID_GROUP_JOIN, BUILTIN_EXEMPT_LEVELS, LEVEL, PLATFORM_OS_MAC } from "../data/constants.js";
+import { SCRIPT_ID_PREFIX, SCRIPT_ID_SUFFIX, SCRIPT_ID_GROUP_JOIN, BUILTIN_EXEMPT_LEVELS, LEVEL, PLATFORM_OS_MAC, SSS_EXTRA_BLOCKS } from "../data/constants.js";
 import { PROTECTIONS, SCOPE, tabOf } from "../data/protections.js";
 import { ALLOW_CATEGORY_OF_TAB } from "../data/allow-categories.js";
 import { isProtectionEnabled, saferRegionsApply, allowSitesOf } from "./policy.js";
@@ -58,7 +60,7 @@ import { HIGH_RISK_HOSTNAMES } from "../data/network-data.js";
 // SSS 1.0.0: besides the whitelist (siteLocks, user-set), two AUTOMATIC "locks" that get a script
 // protection running on sites that never touch the slider (there is no slider) — same mechanism as
 // an old-style manual lock, just computed instead of chosen. See core/auto-levels.js.
-import { strictGroupSites, AUTO_ADULT_DOMAINS } from "./auto-levels.js";
+import { strictGroupSites, AUTO_ADULT_DOMAINS, ADULT_LEVEL } from "./auto-levels.js";
 
 const ALL_URLS = "<all_urls>";
 const WORLD = Object.freeze({ MAIN: "MAIN", ISOLATED: "ISOLATED" });
@@ -82,6 +84,17 @@ function categoryAllowed(state, p) {
   return allowSitesOf(state, ALLOW_CATEGORY_OF_TAB[tabOf(p)]);
 }
 
+// Is `site` exempt from protection p at `level`: in the safer regions (an OUTSIDE_SAFER_REGIONS protection, at the
+// levels where safer regions count) or on its built-in exemption list (at BUILTIN_EXEMPT_LEVELS). Used by the
+// registrations below (runsOnLock).
+function exemptOn(state, p, site, level) {
+  const inSafer = p.scope === SCOPE.OUTSIDE_SAFER_REGIONS && isInDomainList(site, state.safeZone.tlds);
+  const trustedHosts = trustedHostsFor(p);
+  const inBuiltin = !!trustedHosts && isInDomainList(site, trustedHosts);
+  return (saferRegionsApply(level) && inSafer) || (builtinExemptAt(level) && inBuiltin);
+}
+
+
 function baseRegistration(id, p, matches, excludeMatches) {
   const reg = {
     id,
@@ -92,6 +105,7 @@ function baseRegistration(id, p, matches, excludeMatches) {
     world: WORLD.MAIN,
     persistAcrossSessions: true
   };
+  if (p.inheritedFrames) reg.matchOriginAsFallback = true;                 // 5.2.1 (E3)
   if (excludeMatches.length) reg.excludeMatches = [...new Set(excludeMatches)];
   return reg;
 }
@@ -120,7 +134,7 @@ function mainRegistrationsFor(state, p) {
   // still runs on an abused-TLD/risky-domain/adult site even though the global level never leaves MILD.
   const locks = [
     ...state.siteLocksOrder.map((site) => ({ site, level: state.siteLocks[site] })),
-    ...AUTO_ADULT_DOMAINS.map((site) => ({ site, level: LEVEL.HIGH })),
+    ...AUTO_ADULT_DOMAINS.map((site) => ({ site, level: ADULT_LEVEL })),          // SSS 2.0.0: = the abused-TLD level
     ...strictGroupSites(state).sites.map((site) => ({ site, level: LEVEL.SMART }))
   ];
   const fixedHosts = p.matchHosts ? [...p.matchHosts] : null;
@@ -132,7 +146,7 @@ function mainRegistrationsFor(state, p) {
   // Locked sites where this protection runs: level high enough, not exempt by safer regions
   // or by the built-in whitelist (checked at the SITE'S OWN locked level, same as safer regions).
   function runsOnLock({ site, level }) {
-    return level >= p.fromLevel && !(saferRegionsApply(level) && inSafer(site)) && !(builtinExemptAt(level) && inBuiltin(site));
+    return level >= p.fromLevel && !exemptOn(state, p, site, level);       // SSS 2.0.0: the shared rule
   }
 
   if (state.level < p.fromLevel) {
@@ -175,6 +189,7 @@ function mainRegistrationsFor(state, p) {
 // 4.7.0 — alsoHighRisk STATIC half (see file header). Allow-listed sites (locked at LEVEL.ALLOW_ALL,
 // "Trust this site") are excluded — explicit trust always wins, same rule as core/policy.js isHighRiskSite().
 function highRiskRegistrationsFor(state, p) {
+  if (!SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK && !SSS_EXTRA_BLOCKS.STATIC_HIGH_RISK_KEEP.includes(p.key)) return [];   // SSS 2.0.0 (owner)
   if (!p.alsoHighRisk || !scopeFiles(p).length || !isProtectionEnabled(state, p.key)) return [];
   const trusted = new Set(state.siteLocksOrder.filter((s) => state.siteLocks[s] === LEVEL.ALLOW_ALL));
   const allowed = new Set(categoryAllowed(state, p));                 // 5.1.3
@@ -183,9 +198,9 @@ function highRiskRegistrationsFor(state, p) {
   return [baseRegistration(SCRIPT_ID_PREFIX + p.key + SCRIPT_ID_SUFFIX.HIGH_RISK, p, hosts.map(hostMatchPattern), [])];
 }
 
-// Same match scope = same world + sorted matches + sorted excludeMatches.
+// Same match scope = same world + same frame reach (5.2.1: matchOriginAsFallback) + sorted matches + sorted excludeMatches.
 function scopeKey(reg) {
-  return JSON.stringify([reg.world, [...reg.matches].sort(), [...(reg.excludeMatches || [])].sort()]);
+  return JSON.stringify([reg.world, reg.matchOriginAsFallback === true, [...reg.matches].sort(), [...(reg.excludeMatches || [])].sort()]);
 }
 
 // Merges registrations with the same scope (input order = PROTECTIONS order, kept for files and groups).

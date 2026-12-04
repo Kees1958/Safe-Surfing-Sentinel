@@ -45,7 +45,7 @@
 
 import { LEVEL, LEVEL_MIN, LEVEL_MAX, SAFER_REGIONS_LEVELS, LOG_PREFIX, SEVERITY, FIXED_LEVEL, SITE_STATUS,
          TAB_BAND_BASE, TAB_BAND_LEVELS, TAB_BAND_TABS_MAX, HIGH_RISK_GROUP_INDEX, HIGH_RISK_TAB_BASE } from "../data/constants.js";
-import { autoLevelOf, strictGroupSites, AUTO_ADULT_DOMAINS } from "./auto-levels.js";
+import { autoLevelOf, strictGroupSites, AUTO_ADULT_DOMAINS, ADULT_LEVEL } from "./auto-levels.js";
 import { isSessionOnly } from "./site-locks.js";
 import { PROTECTIONS, PROTECTION_BY_KEY, PROTECTION_KEY, PROTECTION_TAB, SCOPE, tabOf } from "../data/protections.js";
 import { TAMPER_RULES } from "../data/tamper-rules.js";   // 5.1.5: the popup counts tamper signs
@@ -74,10 +74,10 @@ export function effectiveLevel(state, p) {
   return whitelisted === LEVEL.ALLOW_ALL ? LEVEL.ALLOW_ALL : autoLevelOf(state, p).level;
 }
 
-// The popup's status line (data/constants.js SITE_STATUS_TEXT) — whitelist first, then the automatic reason.
+// The site's status (data/constants.js SITE_STATUS_TEXT) — whitelist first, then the automatic reason.
 // `sessionOnly` (owner, 2026-11-26): this whitelist entry will be purged at the next browser start (the
-// site was already on the combined abused-domains list when it was added) — the popup shows
-// SITE_STATUS_OFF_SESSION_DETAIL instead of the ordinary "On your whitelist" detail when it's true.
+// site was already on the combined abused-domains list when it was added). SSS 2.0.0: the popup shows only
+// "Protection enabled / disabled"; the Whitelist page still tags such an entry "This session only".
 export function siteStatus(state, p) {
   const host = (p && typeof p === "object") ? p.host : p;
   if (lockedLevelOf(state, host) === LEVEL.ALLOW_ALL) {
@@ -137,7 +137,8 @@ export function ruleGroups(state) {
   const groups = [{ index: 0, level: FIXED_LEVEL, kind: GROUP_KIND.GLOBAL,
     sites: [...allLocked, ...AUTO_ADULT_DOMAINS, ...strict.sites] }];
   if (allLocked.length) groups.push({ index: LEVEL.ALLOW_ALL, level: LEVEL.ALLOW_ALL, kind: GROUP_KIND.LOCKED, sites: allLocked });
-  if (AUTO_ADULT_DOMAINS.length) groups.push({ index: LEVEL.HIGH, level: LEVEL.HIGH, kind: GROUP_KIND.LOCKED, sites: AUTO_ADULT_DOMAINS });
+  // SSS 2.0.0 (owner 2026-12-03): the adult group runs at the abused-TLD level (own index keeps its own rule-id band).
+  if (AUTO_ADULT_DOMAINS.length) groups.push({ index: LEVEL.HIGH, level: ADULT_LEVEL, kind: GROUP_KIND.LOCKED, sites: AUTO_ADULT_DOMAINS });
   if (strict.sites.length) {
     groups.push({ index: LEVEL.SMART, level: LEVEL.SMART, kind: GROUP_KIND.LOCKED, sites: strict.sites, excludeSites: strict.excludeSites });
   }

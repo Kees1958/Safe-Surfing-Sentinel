@@ -169,6 +169,9 @@
 //              set on a NAVIGATION-mechanism protection (warnSuspiciousSites, warnDeviceCodePages — they are their own gate already)
 //   macScripts (5.1.5) optional — extra MAIN-world files added to this protection's registrations ONLY on macOS
 //              (core/script-builder.js, OS from core/apply-manager.js); elsewhere they never reach a page
+//   inheritedFrames (5.2.1, E3) optional true = its scripts also run in frames without a web address of their own
+//              that take the page's origin (a new blank frame, about:blank / window.open("")) — the registration sets
+//              matchOriginAsFallback (Chrome 119+). Without it such a frame gives a page untouched built-ins.
 //   tab        (5.1.0) optional PROTECTION_TAB.* — the Protections-page tab that lists it; absent = BROWSING (tabOf())
 //   requires   (5.1.0) optional PROTECTION_KEY.* of a master protection: unticking the master switches this one
 //              off too (core/policy.js isProtectionEnabled). The master's fromLevel is never above this one's
@@ -194,6 +197,25 @@ export const MECH  = Object.freeze({
 // SSS 1.0.0 (owner decision 2026-11-26): DOWNLOAD tab removed — Download Protection dropped entirely (no more
 // download-guard.js, download scoring, or VirusTotal integration); "downloads" permission dropped from manifest.json too.
 export const PROTECTION_TAB = Object.freeze({ BROWSING: "browsing", SCAM: "scam", TAMPER: "tamper" });
+// SSS 2.0.0 — the popup's "what protections are active" list: its groups, in this order, with their names.
+// Shown as tabs (as on 3P Matrix's Protections page): `tabLabel` on the tab (fits the 300 px popup), `title` as
+// the tab's full name (hover, screen readers). Within a tab, protections are grouped by the level they start at
+// (ACTIVE_LIST_LEVELS) — the headings say WHERE SSS uses that level (owner 2026-12-03).
+export const ACTIVE_LIST_LEVELS = Object.freeze([
+  Object.freeze({ fromLevel: LEVEL.MILD,  title: "On every site" }),
+  Object.freeze({ fromLevel: LEVEL.SMART, title: "Domains on the much abused TLD list" }),
+  // {count} = the size of the built-in adult list (core/view-models.js fills it in — never a typed number)
+  Object.freeze({ fromLevel: LEVEL.HIGH,  title: "Top {count} most visited adult websites" })
+]);
+export const ACTIVE_LIST_COUNT_TOKEN = "{count}";
+// The popup's whitelist tab (shown after the protection tabs): its name, and how many sites it lists at most (guard)
+export const WHITELIST_TAB = Object.freeze({ title: "Whitelist — sites where Safe Surfing Sentinel is off", tabLabel: "Whitelist", maxShown: 20 });
+export const ACTIVE_LIST_GROUPS = Object.freeze([
+  Object.freeze({ tab: PROTECTION_TAB.BROWSING, title: "Firewall protection", tabLabel: "Firewall" }),
+  Object.freeze({ tab: PROTECTION_TAB.SCAM,     title: "Scam protection",     tabLabel: "Scam" }),
+  Object.freeze({ tab: PROTECTION_TAB.TAMPER,   title: "Tamper protection",   tabLabel: "Tamper" })
+]);
+
 export const PROTECTION_TAB_ORDER = Object.freeze([PROTECTION_TAB.BROWSING, PROTECTION_TAB.SCAM, PROTECTION_TAB.TAMPER]);
 // Tabs whose protections carry a display number (the Tamper Protection tab has one switch, no numbers).
 export const PROTECTION_TAB_NUMBERED = Object.freeze([PROTECTION_TAB.BROWSING]);   // 5.1.0: Download tab unnumbered too (owner)
@@ -250,6 +272,63 @@ export const PROTECTION_KEY = Object.freeze({
   // on any more — only the whitelist, which already arms nothing.
 });
 
+// SSS 2.0.0 — the popup's "what protections are active" list (ACTIVE_LIST_GROUPS above). Shown there per protection: its `label` (the short name, as in 3P Matrix) with its `description` on hover. Not shown:
+// settings that are no protection of their own — the scam master switch and the tamper trigger ticks.
+// SSS 2.0.0 (owner 2026-12-03) — the level rules themselves (core/rule-builder.js levelRules), listed first under their
+// level heading on the Firewall tab: they are no protection row of their own, so they are described here. Level 3 (abused-
+// TLD domains): third-party scripts + frames blocked, the built-in whitelist allowed. Level 4 (adult sites): the same,
+// and hosts with CDN_HOST_MARKER ("cdn") in their name allowed (CDN_ALLOW rule). Keep in step with levelRules.
+export const ACTIVE_LIST_LEVEL_RULES = Object.freeze([
+  // Owner 2026-12-03: blockAbusedTlds also blocks 3P WebSocket and WebTransport from abused TLDs (RT.CODE_AND_LIVE) —
+  // its second line, shown right after it on every site.
+  Object.freeze({ tab: PROTECTION_TAB.BROWSING, fromLevel: LEVEL.MILD, after: PROTECTION_KEY.BLOCK_ABUSED_TLDS,
+    label: "Block 3P WebSocket and WebTransport from abused TLDs",
+    description: "Live connections (WebSocket, WebTransport) to sites on the much abused TLD list are blocked on every site." }),
+  // Owner 2026-12-03: the look-alike check named on its own line on the Scam tab — it is part of "Warn when opening a
+  // site that looks suspicious" (core/site-scorer.js → LookalikeDomainCheck), so it follows that row.
+  Object.freeze({ tab: PROTECTION_TAB.SCAM, fromLevel: LEVEL.MILD, after: PROTECTION_KEY.WARN_SUSPICIOUS_SITES,
+    label: "Warn about look-alike sites (brand impersonation)",
+    description: "Recognises fake look-alike names such as \u201cpaypa1\u201d or \u201carnazon\u201d by comparing them with the 100,000 most visited sites and well-known brands." }),
+  // Owner 2026-12-03: the adult level first says that everything above applies too, then its own block — which also
+  // names blockWebAssembly (its row is not listed separately: ACTIVE_LIST_SKIP). The "cdn" exception covers scripts and
+  // frames (CDN_ALLOW) and WebAssembly (CDN_WASM_ALLOW + security/sec-no-wasm.js), never on an abused TLD.
+  Object.freeze({ tab: PROTECTION_TAB.BROWSING, fromLevel: LEVEL.HIGH,
+    label: "All protections above",
+    description: "Everything listed under the headings above also applies to these sites." })
+]);
+
+// Owner 2026-12-03 — on these tabs the warnings come last in each level (after the blocks, order otherwise kept).
+// A row is a warning when its label starts with ACTIVE_LIST_WARN_PREFIX.
+export const ACTIVE_LIST_WARN_LAST_TABS = Object.freeze([PROTECTION_TAB.SCAM]);
+export const ACTIVE_LIST_WARN_PREFIX = "Warn";
+
+// Owner 2026-12-03 — within a level, these protections come first, in this order (right after the level rows); the rest
+// keep PROTECTIONS order. WebSocket and WebTransport sit directly beneath WebAssembly.
+// Owner 2026-12-03: ClickFix and ConsentFix at the top of the Scam tab.
+export const ACTIVE_LIST_ORDER_FIRST = Object.freeze([PROTECTION_KEY.BLOCK_CLICK_FIX, PROTECTION_KEY.BLOCK_CONSENT_FIX]);
+// Owner 2026-12-03 — and these come last in their level (the look-alike row follows the suspicious-site row).
+export const ACTIVE_LIST_ORDER_LAST = Object.freeze([PROTECTION_KEY.WARN_SUSPICIOUS_SITES]);
+
+// SSS 2.0.0 (owner 2026-12-03: "the full list with all signals") — the Tamper tab also lists every tamper sign, most
+// points first (core/tamper-guard.js tamperView — the same rows and texts as 3P Matrix's Protections page), under the
+// heading `title` IN PLACE OF the "Enable tamper detection" row (that switch is in ACTIVE_LIST_SKIP). The row shows the
+// sign's name (+ `atOnce` for a sign that warns on its own); its explanation and points are the hover text.
+export const ACTIVE_LIST_TAMPER_SIGNS = Object.freeze({
+  tab: PROTECTION_TAB.TAMPER,
+  title: "Tamper detection heuristics look at",
+  atOnce: " — warns at once",
+  points: "{points} points.",                      // {points} = POINTS_TOKEN
+  pointsToken: "{points}",
+  contextNote: "Never warns on its own — only together with a sign of a dubious source or of data leaving the page."
+});
+// Owner 2026-12-03: also the tamper switch itself — its row is replaced by the sign list (ACTIVE_LIST_TAMPER_SIGNS) —
+// and blockWebAssembly, named inside the adult level's block row (ACTIVE_LIST_LEVEL_RULES).
+export const ACTIVE_LIST_SKIP = Object.freeze([PROTECTION_KEY.ENABLE_SCAM_PROTECTION, PROTECTION_KEY.WATCH_TAMPER_SENSITIVE,
+                                               PROTECTION_KEY.BLOCK_WEBASSEMBLY, PROTECTION_KEY.BLOCK_WASM_DUBIOUS,
+                                               PROTECTION_KEY.BLOCK_WEBSOCKETS, PROTECTION_KEY.BLOCK_WEBTRANSPORT,
+                                               PROTECTION_KEY.TAMPER_ON_SENSITIVE,
+                                               PROTECTION_KEY.TAMPER_ON_HIDDEN_FIELD, PROTECTION_KEY.TAMPER_ON_CHECKOUT_WORDS]);
+
 // 5.1.0: groups are per tab — a group shows the rows of its tab whose fromLevel is the group's (protectionsInGroup).
 // The order of this list IS the display order (tab order, then level).
 // 5.1.6 (owner) — the order of the Scam protection tab's list: blocks first, then warnings; within each, generic before
@@ -269,7 +348,9 @@ export const PROTECTION_GROUPS = Object.freeze([
   // 4.7.0: these four never had a "safer regions" phase (fromLevel is already past it) — one fixed title.
   Object.freeze({ tab: PROTECTION_TAB.BROWSING, title: "Level 4–5 only — extra web-platform blocks", fromLevel: LEVEL.HIGH }),
   Object.freeze({ tab: PROTECTION_TAB.SCAM,     title: "Scam protection",        fromLevel: LEVEL.MILD }),   // 5.1.3
-  Object.freeze({ tab: PROTECTION_TAB.SCAM,     title: "Scam protection — level 3 and up", fromLevel: LEVEL.SMART }),
+  // 5.2.1 (owner): the frame sandbox (blockRedirectsDialogs) moved from level 3 to levels 4–5 — it broke payment and
+  // 3-D Secure frames and Chrome already stops frames from redirecting the page without a click.
+  Object.freeze({ tab: PROTECTION_TAB.SCAM,     title: "Scam protection — level 4–5 only", fromLevel: LEVEL.HIGH }),
   // 5.1.3 (owner): the switch and its four triggers under one heading
   Object.freeze({ tab: PROTECTION_TAB.TAMPER,   title: "Choose how tamper detection heuristics works", fromLevel: LEVEL.MILD }),
   // 5.1.3: blockObfuscatedEval moved here (level 3 and up, outside safer regions — its scope is unchanged)
@@ -283,14 +364,14 @@ export const PROTECTIONS = Object.freeze([
   // is fixed now for consistency with the same fix in 3P Matrix.
   { key: PROTECTION_KEY.BLOCK_SUSPICIOUS_3P,     num: 2,  label: "Block 3P requests to raw IPs or odd ports", description: "Blocks third-party requests to raw IP addresses or sent over an unusual explicit port — rare for legitimate services.", fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.DNR] },
   { key: PROTECTION_KEY.BLOCK_3P_HTTP,           num: 3,  label: "Block 3P requests sent over plain, unencrypted HTTP", description: "Blocks third-party requests sent over plain, unencrypted HTTP instead of HTTPS.",   fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.DNR] },
-  { key: PROTECTION_KEY.BLOCK_ABUSED_TLDS, num: 4, label: "Block 3P scripts and frames from abused TLDs", description: "Blocks third-party scripts and frames from top-level domains disproportionately used for abuse — at levels 2–3 also their WebSocket and WebTransport connections.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR] },
+  { key: PROTECTION_KEY.BLOCK_ABUSED_TLDS, num: 4, label: "Block 3P scripts, WebAssembly and frames from abused TLDs", description: "Blocks third-party scripts and frames from top-level domains disproportionately used for abuse — at levels 2–3 also their WebSocket and WebTransport connections.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR] },
   { key: PROTECTION_KEY.BLOCK_WEB_BUNDLES,       num: 5,  label: "Block Web Bundles (bundled resources that hide code)", description: "Blocks Web Bundle (.wbn) files — a packaging format that can hide malicious code from inspection.",  fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.DNR] },
   { key: PROTECTION_KEY.BLOCK_PAYMENT_HANDLERS,  label: "Block sites from registering a fake payment handler", description: "Stops a page from secretly registering as a payment handler that could intercept or alter your payments.",   fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   { key: PROTECTION_KEY.BLOCK_PROTOCOL_HANDLERS, label: "Block sites from registering custom protocol handlers", description: "Stops sites from registering themselves as the handler for links like mailto: or crypto-wallet URIs.", fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   // 4.6.0: + sec-browser-locker.js (keyboard lock, fullscreen re-entry, "Leave site?" trap, history trap). Key kept (contract).
   // 5.1.5: the first support-scam sign (dialog loop, keyboard lock, fullscreen re-entry) sends the tab to the red warning
   // page; "Leave site?" is blocked only after such a sign (no typing detector any more).
-  { key: PROTECTION_KEY.BLOCK_DIALOG_SPAM,       label: "Block browser-locker scams (popups, keyboard lock)", description: "Blocks browser-locker scams: endless popups, keyboard-lock tricks and fake full-screen support traps.",    fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.BLOCK_DIALOG_SPAM,       label: "Block browser-locker scams (popups, keyboard lock)", description: "Blocks browser-locker scams: endless popups, keyboard-lock tricks and fake full-screen support traps. A popup you ask for with a click or key (such as \"Are you sure?\") still shows (up to two per press); a popup that is blocked is announced on the page.",    fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   { key: PROTECTION_KEY.BLOCK_CLICK_FIX,         label: "Block ClickFix-style clipboard hijacking scams", description: "Blocks ClickFix scams that trick you into pasting malicious clipboard commands into Run or a terminal, and blocks a page from swapping a crypto wallet address you copied for a different one.",        fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },   // 4.7.0: + bridge → warning; 5.2.0 (S3): + wallet-address swap
   // 5.2.0 (S1) — DOM-based extension clickjacking (Tóth, DEF CON 33): ISOLATED world only (part of
   // security/scam-guard-bridge.js); silent (no page is interrupted) — if Tamper protection is also on, its own
@@ -298,7 +379,7 @@ export const PROTECTIONS = Object.freeze([
   { key: PROTECTION_KEY.BLOCK_INVISIBLE_FORM_FOCUS, label: "Block invisible sign-in forms from triggering your password manager", description: "Stops a hidden password or card field from grabbing focus to open your password manager's fill menu, then hiding it so a click meant for that menu lands on the page instead.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   // 4.7.1: ISOLATED world only (security/consentfix-paste-guard.js); the warning goes through core/page-scam-guard.js.
   // 5.1.2 (user decision): next to blockClickFix — both are "paste this" scams.
-  { key: PROTECTION_KEY.BLOCK_CONSENT_FIX,       label: "Block pasting a sign-in address into a website", description: "Blocks ConsentFix scams that trick you into pasting your own sign-in address into a fake consent box.",      fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.BLOCK_CONSENT_FIX,       label: "Block ConsentFix-style sign-in address pasting scams", description: "Blocks ConsentFix scams that trick you into pasting your own sign-in address into a fake consent box.",      fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   // 4.6.0: block + site warning (core/exfil-guard.js); channels in data/exfil-channels.js.
   { key: PROTECTION_KEY.BLOCK_EXFIL_MESSAGING_BOTS, num: 6, label: "Block exfiltrating (phishing) data to messaging bots", description: "Blocks a page sending your data to Telegram, Discord or similar bot endpoints — a common phishing channel.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR] },
   { key: PROTECTION_KEY.WARN_SUSPICIOUS_SITES, label: "Warn when opening a site that looks suspicious", description: "Warns before you continue onto a site that scores as suspicious: a lookalike domain or brand impersonation.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
@@ -325,7 +406,7 @@ export const PROTECTIONS = Object.freeze([
   // 1.0.2 (owner decision 2026-11-26): wording no longer mentions "dubious host" — that hard block
   // (ID.WASM_DUBIOUS_HOST, data/scam-host-list.js) is gone; those domains are a risk-score signal
   // only now (core/site-scorer.js), not blocked outright by this protection.
-  { key: PROTECTION_KEY.BLOCK_WASM_DUBIOUS,      num: 7, label: "Block 3P WebAssembly from abused TLDs or non-safer-region hosts", description: "Blocks WebAssembly (.wasm) that a page or its background workers load from an abused top-level domain or from outside your safer regions.", fromLevel: LEVEL.SMART, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR] },
+  { key: PROTECTION_KEY.BLOCK_WASM_DUBIOUS,      num: 7, label: "Block 3P WebAssembly",                                      description: "Blocks WebAssembly (.wasm) that a page or its background workers load from an abused top-level domain or from outside your safer regions.", fromLevel: LEVEL.SMART, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR] },
   { key: PROTECTION_KEY.BLOCK_SCP_PRIVACY,       num: 8, label: "Block camera, mic, screen-share and clipboard reads", description: "Blocks pages from reading your camera, microphone, screen contents or clipboard without asking you.",   fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER], alsoHighRisk: true },
   { key: PROTECTION_KEY.BLOCK_SCP_SECURITY,      num: 9, label: "Block Bluetooth, Serial, HID, USB and motion-sensor access", description: "Blocks pages from accessing Bluetooth, Serial, HID and USB devices connected to your computer, and from reading motion sensors (a way to fingerprint your device).",    fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER], alsoHighRisk: true },
   // 5.1.2 (user decision): the former four obfuscation protections (eval, Function, setTimeout, setInterval) are ONE
@@ -337,14 +418,14 @@ export const PROTECTIONS = Object.freeze([
   // that tamper protection watches closely, the sign tgObfuscatedCode still counts there.
   { key: PROTECTION_KEY.BLOCK_OBFUSCATED_EVAL,   num: 10, label: "Block obfuscated code execution (eval, Function, timers)", description: "Blocks eval(), Function() and string setTimeout()/setInterval() calls that run obfuscated, disguised code; ordinary code is never touched.", fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.SCRIPT], scripts: ["security/sec-no-obfuscated-code.js"], extraExcludes: NOEVAL_EXTRA_EXCLUDES },
   { key: PROTECTION_KEY.BLOCK_NOTIFICATION_PROMPTS, label: "Block notification prompts that appear without a click", description: "Blocks a notification-permission prompt from popping up the moment a page loads, before you've clicked anything.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },   // 4.6.0
-  { key: PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS, label: "Block redirects and dialogs from frames", description: "Blocks embedded frames from redirecting the top page or opening dialogs without your interaction.",              fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER], alsoHighRisk: true, tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS, label: "Block redirects and dialogs from frames", description: "Blocks embedded frames from redirecting the top page or opening dialogs without your interaction.",              fromLevel: LEVEL.HIGH, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER], alsoHighRisk: true, tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   { key: PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES, num: 11, label: "Block exfiltrating (phishing) data to web services", description: "Blocks a page sending your data to known phishing-exfiltration web services, and warns about the site.",   fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.DNR], alsoHighRisk: true },   // 4.6.0: block + site warning
   // 4.7.0 — "Level 4–5 only" group (fromLevel: LEVEL.HIGH skips these groups' safer-regions phase entirely).
   // CSP-based (declarativeNetRequest modifyHeaders): core/rule-builder.js headerRules().
-  { key: PROTECTION_KEY.BLOCK_WEBSOCKETS,        num: 12, label: "Block third-party WebSocket connections", description: "Blocks WebSocket connections to other origins (the page's own WebSockets still work) — sometimes used to exfiltrate data.",                          fromLevel: LEVEL.HIGH,   scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER, MECH.DNR], alsoHighRisk: true },
+  { key: PROTECTION_KEY.BLOCK_WEBSOCKETS,        num: 12, label: "Block 3P WebSocket connections", description: "Blocks WebSocket connections to other origins (the page's own WebSockets still work) — sometimes used to exfiltrate data.",                          fromLevel: LEVEL.HIGH,   scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER, MECH.DNR], alsoHighRisk: true },
   // Attribute-stripping (MAIN-world script deletes window.WebTransport before page code runs) — CSP's connect-src
   // cannot separate WebTransport from ordinary fetch (both use the "https" scheme), see CSP_NO_WS_VALUE's comment.
-  { key: PROTECTION_KEY.BLOCK_WEBTRANSPORT,      num: 13, label: "Block third-party WebTransport connections", description: "Blocks WebTransport connections to other origins (the page's own WebTransport still works).",                       fromLevel: LEVEL.HIGH,   scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.DNR], alsoHighRisk: true },
+  { key: PROTECTION_KEY.BLOCK_WEBTRANSPORT,      num: 13, label: "Block 3P WebTransport connections", description: "Blocks WebTransport connections to other origins (the page's own WebTransport still works).",                       fromLevel: LEVEL.HIGH,   scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.DNR], alsoHighRisk: true },
   { key: PROTECTION_KEY.BLOCK_WEBASSEMBLY,       num: 14, label: "Block third-party WebAssembly", description: "Blocks WebAssembly fetched from other origins; WebAssembly the page loads itself keeps working.",                                    fromLevel: LEVEL.HIGH,   scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.SCRIPT, MECH.DNR], scripts: ["security/sec-no-wasm.js"], alsoHighRisk: true },
   // 5.1.0 — Tamper Protection (core/tamper-guard.js, data/tamper-rules.js), ONE switch. It owns the two page scripts:
   // the MAIN-world half saves the original built-ins at document_start and reports what changed; the ISOLATED half
@@ -358,7 +439,7 @@ export const PROTECTIONS = Object.freeze([
   // 3–4) now applies to the whole bundle there.
   { key: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, label: "Enable scam protection", description: "Stops tricks aimed at you: dangerous links, fake browser lock-ups, paste-this-command scams and requests for your one-time codes.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], scripts: ["security/scam-guard-page.js"], macScripts: ["security/scam-guard-mac.js"], isolatedScripts: ["security/scam-guard-bridge.js"], trustedExempt: BUILTIN_PAYMENT, tab: PROTECTION_TAB.SCAM },
   { key: PROTECTION_KEY.BLOCK_SHARED_CODES, label: "Block pasting a one-time or recovery code into a message", description: "Stops you pasting a one-time sign-in code, 2FA code or recovery code into a chat, mail or other message box — the \u201csomeone on the phone asks for your code\u201d scam.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
-  { key: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE,  label: "Enable tamper detection", description: "Warns, with a risk rating, when something changes how a page works or sends your password, card number or IBAN elsewhere. The ticks below choose which pages are watched closely. Also covers the password-form, payment-skimmer and fake sign-in-window warnings.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT, MECH.TAMPER], scripts: ["security/tamper-guard-page.js"], isolatedScripts: ["security/tamper-guard-bridge.js"], tab: PROTECTION_TAB.TAMPER },
+  { key: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE,  label: "Enable tamper detection", description: "Warns, with a risk rating, when something changes how a page works or sends your password, card number or IBAN elsewhere. The ticks below choose which pages are watched closely. Also covers the password-form, payment-skimmer and fake sign-in-window warnings.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT, MECH.TAMPER], scripts: ["security/tamper-guard-page.js"], isolatedScripts: ["security/tamper-guard-bridge.js"], inheritedFrames: true, tab: PROTECTION_TAB.TAMPER },
   // 5.1.3 — when tamper detection watches a page closely (core/tamper-guard.js ARMED_BY). Each its own tick, all
   // requiring the switch; decided in the service worker from the page's signals — no scripts of their own.
   { key: PROTECTION_KEY.TAMPER_ON_SENSITIVE,       label: "Enable on banking and payment pages", description: "Watches a page closely when it is a known bank or payment site, embeds a payment provider, or has a card or IBAN field.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.TAMPER], tab: PROTECTION_TAB.TAMPER, requires: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE },

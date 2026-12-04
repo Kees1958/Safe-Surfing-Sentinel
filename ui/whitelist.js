@@ -117,8 +117,21 @@ function importWhitelist(file) {
 function openConfirm() { $("confirmDialog").hidden = false; $("confirmOk").focus(); }
 function closeConfirm() { $("confirmDialog").hidden = true; }
 
+// ── SSS 2.0.0 Appearance: theme choice (ui/theme.js — a classic script loaded in <head> before this module) ──
+// The choice is stored and applied by window.SentinelTheme; this only shows and changes it.
+function wireTheme() {
+  const theme = window.SentinelTheme;
+  if (!theme) return;                                          // guard: theme script missing — nothing to bind
+  const current = theme.get();
+  for (const r of document.querySelectorAll('input[name="theme"]')) {
+    r.checked = r.value === current;
+    r.addEventListener("change", () => { if (r.checked) theme.set(r.value); });
+  }
+}
+
 // ── Wiring ───────────────────────────────────────────────────────────────────
 function wire() {
+  wireTheme();
   $("addBtn").addEventListener("click", addHost);
   $("hostInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addHost(); });
 

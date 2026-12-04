@@ -1,15 +1,17 @@
 {
   "name": "sss-tools",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Build, verification and release tools for Safe Surfing Sentinel (never shipped).",
   "scripts": {
     "build:icons": "node build-icons.mjs",
-    "package-release": "node package-release.mjs"
+    "package-release": "node package-release.mjs",
+    "e2e:exfil": "node e2e-exfil-channels.mjs --extension .."
   },
   "devDependencies": {
     "eslint": "8.57.0",
-    "sharp": "^0.33.0"
+    "sharp": "^0.33.0",
+    "playwright": "1.47.2"
   }
 }

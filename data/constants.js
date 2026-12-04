@@ -45,18 +45,16 @@ export const SITE_STATUS = Object.freeze({
   OFF:          "off",            // on the whitelist
   NOT_A_SITE:   "notASite"        // chrome://, the new-tab page, file:// …
 });
+// SSS 2.0.0 (owner 2026-12-03): the popup says only whether protection is on — "for users who are not interested in
+// tech details". The automatic reason (standard / extra strict) is no longer shown; what runs on the site is in the
+// popup's "what protections are active" list instead (core/view-models.js activeProtections).
 export const SITE_STATUS_TEXT = Object.freeze({
-  [SITE_STATUS.STANDARD]:     Object.freeze({ title: "Protected",        detail: "Standard protection" }),
-  [SITE_STATUS.STRICT_RISKY]: Object.freeze({ title: "Protected",        detail: "Extra strict: this domain is often misused" }),
-  [SITE_STATUS.STRICT_ADULT]: Object.freeze({ title: "Protected",        detail: "Extra strict: adult site" }),
-  [SITE_STATUS.OFF]:          Object.freeze({ title: "Off on this site", detail: "On your whitelist" }),
-  [SITE_STATUS.NOT_A_SITE]:   Object.freeze({ title: "Nothing to protect here", detail: "Safe Surfing Sentinel works on web pages" })
+  [SITE_STATUS.STANDARD]:     "Protection enabled",
+  [SITE_STATUS.STRICT_RISKY]: "Protection enabled",
+  [SITE_STATUS.STRICT_ADULT]: "Protection enabled",
+  [SITE_STATUS.OFF]:          "Protection disabled",
+  [SITE_STATUS.NOT_A_SITE]:   "Nothing to protect here"
 });
-// 2026-11-26: a site the system itself already auto-elevates — adult, abused TLD, or risky domain
-// (core/auto-levels.js isAutoElevated) — can still be whitelisted, but only for the current browsing
-// session (core/site-locks.js siteLocksSessionOnly, purged at the next chrome.runtime.onStartup). The popup
-// shows THIS detail instead of SITE_STATUS_TEXT[OFF].detail whenever that entry is session-only.
-export const SITE_STATUS_OFF_SESSION_DETAIL = "Off for this browsing session only";
 // Toolbar icon states (owner, 2026-11-26): shield with an eye — mint when protected, orange when something was found,
 // grey when off on this site. File names: icons/<state>_<size>.png (ICON_SIZES).
 export const ICON_STATE = Object.freeze({ ON: "sss_on", FOUND: "sss_found", OFF: "sss_off" });
@@ -87,12 +85,24 @@ export const DEFAULT_STARTUP_LEVEL = LEVEL.MILD;     // spec 2026-10-16: startup
 export const FIXED_LEVEL = LEVEL.MILD;
 // First match wins (higher protection first). `level` = the level the site's pages get; `status` = the popup line.
 export const AUTO_LEVEL_RULES = Object.freeze([
-  Object.freeze({ source: AUTO_LEVEL_SOURCE.ADULT,        level: LEVEL.HIGH,  status: SITE_STATUS.STRICT_ADULT }),
+  // SSS 2.0.0 (owner 2026-12-03): adult sites get exactly what abused-TLD domains get (popup: "All protections above").
+  Object.freeze({ source: AUTO_LEVEL_SOURCE.ADULT,        level: LEVEL.SMART, status: SITE_STATUS.STRICT_ADULT }),
   Object.freeze({ source: AUTO_LEVEL_SOURCE.ABUSED_TLD,   level: LEVEL.SMART, status: SITE_STATUS.STRICT_RISKY }),
   Object.freeze({ source: AUTO_LEVEL_SOURCE.PLAIN_HTTP,   level: LEVEL.SMART, status: SITE_STATUS.STRICT_RISKY }),
   Object.freeze({ source: AUTO_LEVEL_SOURCE.IP_LITERAL,   level: LEVEL.SMART, status: SITE_STATUS.STRICT_RISKY }),
   Object.freeze({ source: AUTO_LEVEL_SOURCE.UNUSUAL_PORT, level: LEVEL.SMART, status: SITE_STATUS.STRICT_RISKY })
 ]);
+// SSS 2.0.0 (owner 2026-12-03: "make it match the panel") — what SSS blocks is exactly what the popup's Firewall tab
+// lists. These switches turn off the 3P Matrix mechanisms the panel does not show (true = the 3P Matrix behaviour):
+//   LEVEL_CODE_BLOCKS  — level 3/4 "block every 3P script and frame" (core/rule-builder.js levelRules)
+//   WASM_OUTSIDE_SAFER — blockWasmDubious's "3P WebAssembly from outside the safer regions" rule
+//   STATIC_HIGH_RISK   — the alsoHighRisk static half on the adult list (extra headers, network and script blocks);
+//   STATIC_HIGH_RISK_KEEP — protection keys whose static half still runs: the adult sites' scam protection "Block
+//                        redirects and dialogs from frames" (shown on the popup's Scam tab under the adult heading)
+// 3P WebAssembly from abused TLDs is blocked on every site with blockAbusedTlds (panel: "Block 3P scripts, WebAssembly
+// and frames from abused TLDs").
+export const SSS_EXTRA_BLOCKS = Object.freeze({ LEVEL_CODE_BLOCKS: false, WASM_OUTSIDE_SAFER: false, STATIC_HIGH_RISK: false,
+  STATIC_HIGH_RISK_KEEP: Object.freeze(["blockRedirectsDialogs"]) });   // = PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS
 export const STATUS_OF_LEVEL = Object.freeze({ [LEVEL.ALLOW_ALL]: SITE_STATUS.OFF, [LEVEL.MILD]: SITE_STATUS.STANDARD });
 // Levels at which the safer-regions TLD list has any effect (spec 2026-10-16: level 3 only).
 // There it allows 3P scripts/frames from those TLDs and exempts their sites from
@@ -120,7 +130,9 @@ export const LEVEL_INFO = Object.freeze([
 ]);
 export const ICON_SIZES = Object.freeze([16, 32, 48, 128]);
 export const ICON_DIR   = "icons";
-export const ICON_UI_SIZE = 32;                      // icon size shown inside the popup and the warning dialog (one of ICON_SIZES)
+export const ICON_UI_SIZE = 32;                      // icon size shown inside the warning dialog (one of ICON_SIZES)
+// SSS 2.0.0: the popup banner's logo (drawn 48 px like Download Sentinel's; the 128 file stays sharp on high-DPI screens)
+export const ICON_POPUP_LOGO_SIZE = 128;
 
 // ── Storage ──────────────────────────────────────────────────────────────────
 export const STORAGE_KEY_STATE   = "sss_state";           // chrome.storage.local — whole persistent state
@@ -177,6 +189,7 @@ export const RULE_LOCAL_ID = Object.freeze({
   SAFEZONE_ALLOW:       51,  // L3 — allow 3P code from safer-region TLDs
   L4_BLOCK_CODE:        60,  // L4 — block 3P scripts + frames (4.2: was "all except passive")
   CDN_ALLOW:            61,  // L4 — allow 3P code with "cdn" in host
+  CDN_WASM_ALLOW:       62,  // L4 — allow 3P WebAssembly with "cdn" in host (SSS 2.0.0)
   L5_BLOCK_CODE:        70,  // L5 — block 3P scripts + frames, no exceptions (4.2: was every type)
   BUILTIN_ALLOW_SCRIPT: 80,  // L3/L4 — built-in whitelist, script-only domains
   BUILTIN_ALLOW_FRAME:  81,  // L3/L4 — built-in whitelist, frame-only domains
@@ -233,6 +246,7 @@ export const PRIORITY = Object.freeze({
   LEVEL_BLOCK:       100,    // L3 / L4 3P scripts + frames block
   BUILTIN_ALLOW:     300,    // built-in whitelist
   CDN_ALLOW:         300,    // L4 cdn-host allow
+  CDN_WASM_ALLOW:    1001,   // L4 cdn-host WebAssembly allow: beats the WebAssembly blocks (SECURITY_BLOCK), not LOCALNET_BLOCK
   SPAM_TLD_BLOCK:    350,    // beats built-in/CDN allows
   SAFEZONE_ALLOW:    360,    // L3: safer regions override the abused-TLD block (spec)
   SECURITY_BLOCK:    1000,   // blockWebBundles, blockSuspicious3p, block3pHttp — beat every allow above
@@ -298,6 +312,10 @@ export const CDN_HOST_MARKER = "cdn";                                          /
 export const CDN_URL_FILTER_FALLBACK = "*" + CDN_HOST_MARKER + "*";               // L4 cdn allow when CDN_HOST_REGEX is unsupported (looser: whole URL)
 export const HTTP_URL_FILTER = "|http://";                                     // block3pHttp: plain-HTTP request URLs
 export const CDN_HOST_REGEX = "^[a-z][a-z0-9+.-]*://[^/]*cdn[^/]*(/|$)";        // "cdn" in host only
+// SSS 2.0.0 (owner 2026-12-03): on the adult sites (level 4) 3P WebAssembly from a "cdn" host is allowed too, like 3P
+// scripts and frames. HTTPS only, so the allow can never lift the plain-HTTP block; abused TLDs are excluded in the rule.
+export const CDN_WASM_REGEX = "^https://[^/]*" + CDN_HOST_MARKER + "[^/]*/[^?#]*\\.wasm([?#]|$)";   // "cdn" host + .wasm path
+export const CDN_WASM_URL_FILTER_FALLBACK = "|https://*" + CDN_HOST_MARKER + "*.wasm";               // when regex is unsupported (looser)
 export const IP_LITERAL_REGEX = "^[a-z]+://(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}([:/]|$)|\\[[0-9a-fA-F:]+\\])";
 // Any explicit port EXCEPT those in USUAL_PORTS (443, 8443) — one RE2 regex (no look-ahead available),
 // so no high-priority "allow usual ports" twin rule is needed (that twin would also have overridden
@@ -565,6 +583,9 @@ export const MATRIX_TAB_PARAM = "tabId";             // Show Matrix panel query 
 export const IMPORT_FILE_MAX_BYTES = 8 * 1024 * 1024;
 export const BYTES_PER_MEBIBYTE = 1024 * 1024;   // for the "too large" message only
 export const DECIMAL_RADIX = 10;                     // Number.parseInt of user/URL input
+// core/session-map.js (owner review 2026-12-03): a stored tab/download id is restored only when the WHOLE key is a
+// plain non-negative decimal integer ("0", "123" — not "123abc", "-1", "1.5", " 7", "007"); parseInt accepted prefixes.
+export const SESSION_ID_PATTERN = /^(0|[1-9]\d*)$/;
 
 // Download protection (warnRiskyDownloads/blockRiskyDownloads, VirusTotal, the simplified download-score.js scoring,
 // and everything in this block that backed them — DOWNLOAD_WARNING_PAGE, DOWNLOAD_ID_PARAM, VT_KEY_PROMPT_PAGE,
@@ -629,6 +650,11 @@ export const TAMPER_SUSPICIOUS_WARN = Object.freeze({ ALWAYS_FROM: LEVEL.MILD, O
 // anything harmful happened. Alone they never warn: while a page has no other finding with points, its score is
 // capped one below the Suspicious minimum (derived — never a separate number to keep in step).
 export const TAMPER_CONTEXT_ONLY_MAX_SCORE = TAMPER_RATING_MIN_POINTS[TAMPER_RATING.SUSPICIOUS] - 1;
+// 5.2.1 (E2, design doc "Exfiltration channels") — a secret sent over a WebRTC data channel whose peer has no plain
+// IPv4 address in the connection's remote description is reported with this destination instead of a host
+// (= security/tamper-guard-page.js copy). Shown as-is in the warning window's "Where to:" list. A peer is never the
+// page's own site and never a known payment provider; no domain-age lookup is made for it.
+export const TAMPER_PEER_DEST_TOKEN = "direct connection (WebRTC)";
 // Which "found something" severity a tamper rating gives the icon (core/badge.js setTamperRating; the page's full
 // rating, own-warning signs included, on a closely watched page outside "Tamper: site") — SUSPICIOUS or worse turns
 // the toolbar icon orange (ICON_STATE.FOUND), same as a suspicious/dangerous site check.

@@ -3,7 +3,7 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
-## Next version (not released yet)
+## 2.1.0
 
 **Never runs with an old service worker** (owner 2026-12-04): the popup compares the manifest version on disk with the version the service worker started with, and reloads the extension when they differ (`ui/stale-worker.js`). That happens when an unpacked folder is overwritten with a new version without pressing reload on chrome://extensions.
 

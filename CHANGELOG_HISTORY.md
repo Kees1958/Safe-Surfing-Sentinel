@@ -9,7 +9,9 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
-## Next version (not released yet — the version number is set when the zip is made)
+## 2.1.0 (2026-12-04)
+
+**tools 2.1.0:** `sync-shared-lists.mjs` + `shared-lists.json` (lists from Shared_Extension_Utilities; `npm run check:lists`); `test-every-site-rules.mjs`, `e2e-every-site-exfil.mjs` added. Release: ONE zip, `safe-surfing-sentinel-2.1.0-extension.zip` (folder `Safe-Surfing-Sentinel/`), docs and tools on GitHub only (FAMILY_RULES).
 
 - **Data lists from Shared_Extension_Utilities (owner 2026-12-04):** tools/sync-shared-lists.mjs (the shared master copy) +
   tools/shared-lists.json — 18 files, lists 2026.12.04 (commit 442f879); `npm run check:lists` (hash per file, every copy

@@ -78,7 +78,7 @@ import {
   MATRIX_SCOPE, MATRIX_ACTION, MATRIX_OVERRIDES_CAP, MATRIX_SITE_ALL, ALLOW_CATEGORY_CAP
 } from "./constants.js";
 import { ALLOW_CATEGORIES_STORED } from "./allow-categories.js";
-import { PROTECTION_KEYS, PROTECTION_BY_KEY, DEFAULT_OFF_KEYS } from "./protections.js";
+import { PROTECTION_KEYS, PROTECTION_BY_KEY, DEFAULT_OFF_KEYS, PROTECTION_KEY } from "./protections.js";
 import { BASE_TLDS } from "./tld-constants.js";
 import { registeredDomain } from "../util/domain.js";
 // DownloadSentinel's region-aware DNS defaults. 4.5.8: read only by the schema-5 migration (legacyDefaultDns) —
@@ -284,12 +284,23 @@ function moveUntouchedDnsDefaultV5(r) {
   if (dns.first === old.first && dns.second === old.second) r.dns = { ...dns, ...defaultDns() };
 }
 
+// schema 5 → 6 (next version, as 3P Matrix schema 7): "Enable scam protection" unticked → its former rows stay off
+// under their new switches. Idempotent; a state with the scam switch on (or none stored) is left as it is.
+const V6_NEW_SCAM_SWITCHES = Object.freeze([PROTECTION_KEY.WARN_SENSITIVE_SHARING, PROTECTION_KEY.WARN_SUSPICIOUS_LINKS]);
+function splitScamSwitchV6(r) {
+  const dis = (r.disabledProtections && typeof r.disabledProtections === "object") ? { ...r.disabledProtections } : null;
+  if (!dis || dis[PROTECTION_KEY.ENABLE_SCAM_PROTECTION] !== true) return;
+  for (const key of V6_NEW_SCAM_SWITCHES) dis[key] = true;
+  r.disabledProtections = dis;
+}
+
 // THE ordered migration list: { to: schema reached, since: extension version, run(rawCopy) }.
 export const STATE_MIGRATIONS = Object.freeze([
   Object.freeze({ to: 2, since: "4.2.3", run: schema2NoLongerConverted }),
   Object.freeze({ to: 3, since: "4.3.2", run: untickNewDefaultOffV3 }),
   Object.freeze({ to: 4, since: "4.4.5", run: dropSharedSuffixLocksV4 }),
-  Object.freeze({ to: 5, since: "4.5.8", run: moveUntouchedDnsDefaultV5 })
+  Object.freeze({ to: 5, since: "4.5.8", run: moveUntouchedDnsDefaultV5 }),
+  Object.freeze({ to: 6, since: "next", run: splitScamSwitchV6 })
 ]);
 
 // Returns a converted shallow copy of `raw` (never mutates the caller's object).

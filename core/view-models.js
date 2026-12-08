@@ -24,6 +24,7 @@ import { scoreLocal } from "./site-scorer.js";
 import { isAllowedOnce } from "./navigation-guard.js";
 import { pageRisk, pageFindings, tamperView } from "./tamper-guard.js";
 import { siteStatus } from "./policy.js";
+import { SCAM_GROUPS, SCAM_LIST_ORDER, PROTECTION_TAB, PROTECTION_BY_KEY } from "../data/protections.js";   // next version
 import { PROTECTIONS, ACTIVE_LIST_GROUPS, ACTIVE_LIST_SKIP, ACTIVE_LIST_LEVELS, ACTIVE_LIST_COUNT_TOKEN, ACTIVE_LIST_TAMPER_SIGNS, ACTIVE_LIST_LEVEL_RULES, ACTIVE_LIST_ORDER_FIRST, ACTIVE_LIST_ORDER_LAST, ACTIVE_LIST_WARN_LAST_TABS, ACTIVE_LIST_WARN_PREFIX, tabOf } from "../data/protections.js";
 import { HIGH_RISK_HOSTNAMES } from "../data/network-data.js";        // = core/auto-levels.js AUTO_ADULT_DOMAINS
 import { getCompiledRules } from "./apply-manager.js";
@@ -85,9 +86,23 @@ function tamperSigns() {
   }));
   return { title: T.title, items };
 }
+// Next version (owner 2026-12-08, as 3P Matrix): the Scam tab lists its rows under the three switches
+// (SCAM_GROUPS, in SCAM_LIST_ORDER — blocks before warnings) instead of per level.
+function scamGroupSections() {
+  function rank(x) { const i = SCAM_LIST_ORDER.indexOf(x.key); return i < 0 ? SCAM_LIST_ORDER.length : i; }
+  return SCAM_GROUPS.map((key) => ({
+    title: PROTECTION_BY_KEY[key].label,
+    items: PROTECTIONS.filter((x) => x.requires === key && !ACTIVE_LIST_SKIP.includes(x.key)).sort((a, b) => rank(a) - rank(b))
+      .map((x) => ({ label: x.label, description: x.description }))
+  })).filter((s) => s.items.length);
+}
 function activeProtections(p, whitelisted) {
   if (!p || whitelisted) return [];
   return ACTIVE_LIST_GROUPS.map((g) => {
+    if (g.tab === PROTECTION_TAB.SCAM) {
+      const levels = scamGroupSections();
+      return { title: g.title, tabLabel: g.tabLabel, count: levels.reduce((n, l) => n + l.items.length, 0), levels };
+    }
     const mine = PROTECTIONS.filter((x) => !ACTIVE_LIST_SKIP.includes(x.key) && tabOf(x) === g.tab);
     const levels = ACTIVE_LIST_LEVELS.map((l, i) => {
       const next = ACTIVE_LIST_LEVELS[i + 1];

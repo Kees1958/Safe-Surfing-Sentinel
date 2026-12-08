@@ -11,6 +11,12 @@ protection logic carries its own history in that project's own CHANGELOG.md / CH
 
 **Lists release 2026.12.08-5**: the recovery-phrase word list.
 
+**Scam protection has three switches**: "Enable scam protection", "Warn before you share sensitive information" and "Warn about suspicious sites and links". Each covers the protections listed under it, blocks before warnings. If scam protection was off, all three stay off.
+
+**Blocks the double-click trick**: a click on a page that just came to the front, while the mouse never moved, is ignored with a short notice.
+
+**A card number pasted into a message box is no longer mistaken for a backup code.**
+
 ## 2.2.0
 
 **Tamper protection notes when another site's script reads your password, card number or IBAN.**

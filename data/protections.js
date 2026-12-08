@@ -236,6 +236,7 @@ export const PROTECTION_KEY = Object.freeze({
   BLOCK_3P_HTTP:           "block3pHttp",
   BLOCK_CLICK_FIX:         "blockClickFix",
   BLOCK_INVISIBLE_FORM_FOCUS:   "blockInvisibleFormFocus",   // 5.2.0 (S1)
+  BLOCK_DOUBLE_CLICKJACKING:    "blockDoubleClickjacking",   // next version (owner 2026-12-08)
   WARN_SUSPICIOUS_SITES:   "warnSuspiciousSites",
   BLOCK_ABUSED_TLDS:       "blockAbusedTlds",
   // SSS next version (owner 2026-12-04) — the same "on every site" rows as 3P Matrix and 3D Matrix
@@ -259,7 +260,10 @@ export const PROTECTION_KEY = Object.freeze({
   BLOCK_CONSENT_FIX:            "blockConsentFix",
   WARN_DEVICE_CODE_PAGES:       "warnDeviceCodePages",
   WARN_XSS_LINKS:               "warnXssLinks",          // 5.1.2
-  ENABLE_SCAM_PROTECTION:       "enableScamProtection",  // 5.1.3 — the Scam protection tab's switch (owns its bundles)
+  ENABLE_SCAM_PROTECTION:       "enableScamProtection",
+  // Next version (owner 2026-12-08, as 3P Matrix) — the Scam tab has THREE groups (SCAM_GROUPS): the two new ones below.
+  WARN_SENSITIVE_SHARING:       "warnSensitiveSharing",  // "Warn before you share sensitive information" (security/share-guard.js)
+  WARN_SUSPICIOUS_LINKS:        "warnSuspiciousLinks",   // "Warn about suspicious sites and links" (navigation checks only)  // 5.1.3 — the Scam protection tab's switch (owns its bundles)
   BLOCK_SHARED_CODES:           "blockSharedCodes",      // 5.1.3 — never-share codes
   BLOCK_FAKE_SIGNIN_WINDOW:     "blockFakeSignInWindow",
   // 5.0.2
@@ -326,6 +330,7 @@ export const ACTIVE_LIST_TAMPER_SIGNS = Object.freeze({
 });
 // Owner 2026-12-03: also the tamper switch itself — its row is replaced by the sign list (ACTIVE_LIST_TAMPER_SIGNS) —
 export const ACTIVE_LIST_SKIP = Object.freeze([PROTECTION_KEY.ENABLE_SCAM_PROTECTION, PROTECTION_KEY.WATCH_TAMPER_SENSITIVE,
+                                               PROTECTION_KEY.WARN_SENSITIVE_SHARING, PROTECTION_KEY.WARN_SUSPICIOUS_LINKS,   // next version
                                                PROTECTION_KEY.BLOCK_WEBSOCKETS, PROTECTION_KEY.BLOCK_WEBTRANSPORT,
                                                PROTECTION_KEY.TAMPER_ON_SENSITIVE,
                                                PROTECTION_KEY.TAMPER_ON_HIDDEN_FIELD, PROTECTION_KEY.TAMPER_ON_CHECKOUT_WORDS]);
@@ -336,10 +341,19 @@ export const ACTIVE_LIST_SKIP = Object.freeze([PROTECTION_KEY.ENABLE_SCAM_PROTEC
 // specific. The level-3 block is the last block; "Warn when opening a site that looks suspicious" is the very last row
 // so people notice it. A Scam row missing here is listed after these (guard in ui/protections.js renderScamRules).
 export const SCAM_LIST_ORDER = Object.freeze([
-  PROTECTION_KEY.BLOCK_NOTIFICATION_PROMPTS, PROTECTION_KEY.BLOCK_PROTOCOL_HANDLERS,
-  PROTECTION_KEY.BLOCK_DIALOG_SPAM, PROTECTION_KEY.BLOCK_CLICK_FIX, PROTECTION_KEY.BLOCK_CONSENT_FIX,
-  PROTECTION_KEY.BLOCK_SHARED_CODES, PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS,
+  // group 1 — Enable scam protection (blocks)
+  PROTECTION_KEY.BLOCK_DIALOG_SPAM, PROTECTION_KEY.BLOCK_CLICK_FIX, PROTECTION_KEY.BLOCK_INVISIBLE_FORM_FOCUS,
+  PROTECTION_KEY.BLOCK_DOUBLE_CLICKJACKING,
+  PROTECTION_KEY.BLOCK_NOTIFICATION_PROMPTS, PROTECTION_KEY.BLOCK_PROTOCOL_HANDLERS, PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS,
+  // group 2 — Warn before you share sensitive information (blocks, then warnings)
+  PROTECTION_KEY.BLOCK_CONSENT_FIX, PROTECTION_KEY.BLOCK_SHARED_CODES,
+  // group 3 — Warn about suspicious sites and links
   PROTECTION_KEY.WARN_XSS_LINKS, PROTECTION_KEY.WARN_DEVICE_CODE_PAGES, PROTECTION_KEY.WARN_SUSPICIOUS_SITES,
+]);
+// Next version (owner 2026-12-08, as 3P Matrix) — the Scam tab's three groups, in order; each lists the rows that
+// `requires` it (core/view-models.js activeProtections; core/policy.js protectionCounts).
+export const SCAM_GROUPS = Object.freeze([
+  PROTECTION_KEY.ENABLE_SCAM_PROTECTION, PROTECTION_KEY.WARN_SENSITIVE_SHARING, PROTECTION_KEY.WARN_SUSPICIOUS_LINKS
 ]);
 
 export const PROTECTION_GROUPS = Object.freeze([
@@ -389,16 +403,18 @@ export const PROTECTIONS = Object.freeze([
   // security/scam-guard-bridge.js); silent (no page is interrupted) — if Tamper protection is also on, its own
   // "Hidden password or card field" sign already explains the page via the toolbar icon.
   { key: PROTECTION_KEY.BLOCK_INVISIBLE_FORM_FOCUS, label: "Block invisible sign-in forms from triggering your password manager", description: "Stops a hidden password or card field from grabbing focus to open your password manager's fill menu, then hiding it so a click meant for that menu lands on the page instead.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  // Next version (owner 2026-12-08) — DoubleClickjacking: part of security/scam-guard-bridge.js (ISOLATED, top frame).
+  { key: PROTECTION_KEY.BLOCK_DOUBLE_CLICKJACKING, label: "Block clicks on a page that just appeared under your mouse", description: "Stops the double-click trick: a scam page asks you to double-click and swaps in another page between the two clicks, so your second click presses its \"Allow\" button. A click is ignored only if the page came to the front a moment ago and the mouse has not moved; move the mouse and click again.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   // 4.7.1: ISOLATED world only (security/consentfix-paste-guard.js); the warning goes through core/page-scam-guard.js.
   // 5.1.2 (user decision): next to blockClickFix — both are "paste this" scams.
-  { key: PROTECTION_KEY.BLOCK_CONSENT_FIX,       label: "Block ConsentFix-style sign-in address pasting scams", description: "Blocks ConsentFix scams that trick you into pasting your own sign-in address into a fake consent box.",      fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
-  { key: PROTECTION_KEY.WARN_SUSPICIOUS_SITES, label: "Warn when opening a site that looks suspicious", description: "Warns before you continue onto a site that scores as suspicious: a lookalike domain or brand impersonation, a page inside the system folders of a (hacked) WordPress site, or several smaller signs together — such as an odd domain name or a long chain of redirects through other sites.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.BLOCK_CONSENT_FIX,       label: "Block ConsentFix-style sign-in address pasting scams", description: "Blocks ConsentFix scams that trick you into pasting your own sign-in address into a fake consent box.",      fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SENSITIVE_SHARING, switchable: false },
+  { key: PROTECTION_KEY.WARN_SUSPICIOUS_SITES, label: "Warn when opening a site that looks suspicious", description: "Warns before you continue onto a site that scores as suspicious: a lookalike domain or brand impersonation, a page inside the system folders of a (hacked) WordPress site, or several smaller signs together — such as an odd domain name or a long chain of redirects through other sites.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, switchable: false },
   // 4.7.0: the site that SENT the user decides the level (core/device-code-guard.js); amber warning page.
-  { key: PROTECTION_KEY.WARN_DEVICE_CODE_PAGES,  label: "Warn when a site sends you to enter a sign-in code", description: "Warns before you enter a device sign-in code — a technique abused for account-hijacking phishing.",   fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.WARN_DEVICE_CODE_PAGES,  label: "Warn when a site sends you to enter a sign-in code", description: "Warns before you enter a device sign-in code — a technique abused for account-hijacking phishing.",   fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, switchable: false },
   // 5.1.2 (user decision): reflected XSS from a link — another website (the request's `initiator`, as warnDeviceCodePages)
   // opens a page whose address carries script markup (data/constants.js XSS_MARKUP_PATTERNS). Amber warning page,
   // "Continue once" (core/xss-link-guard.js). The DOM-XSS half is a Tamper Protection finding (tgAddressScript).
-  { key: PROTECTION_KEY.WARN_XSS_LINKS,          label: "Warn about links with hidden code (XSS)", description: "A link on another website can hide code in its address. If the site you open runs that code, it acts as you: with your sign-in, it can read what you type or make changes in your account. You get a warning first, and you decide whether to continue.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.WARN_XSS_LINKS,          label: "Warn about links with hidden code (XSS)", description: "A link on another website can hide code in its address. If the site you open runs that code, it acts as you: with your sign-in, it can read what you type or make changes in your account. You get a warning first, and you decide whether to continue.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, switchable: false },
   // 4.6.0: MAIN-world hook catches form.submit() (no submit event); the ISOLATED script asks the service worker
   // (core/password-form.js) and shows the in-page warning.
   { key: PROTECTION_KEY.WARN_PASSWORD_FORMS,     label: "Warn when a password form sends to another site", description: "Warns when a password field you're submitting will send its data to a different site than the one you're on.",       fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], scripts: ["security/sec-form-submit-hook.js"], isolatedScripts: ["security/password-form-guard.js"], tab: PROTECTION_TAB.TAMPER, requires: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE, switchable: false },
@@ -444,8 +460,12 @@ export const PROTECTIONS = Object.freeze([
   // a known payment provider's own pages (fewer false alarms in payment flows).
   // inheritedFrames (next version, owner 2026-12-07, as 3P Matrix): the bundle also runs in blank same-site frames
   // (about:blank, srcdoc) — a page could otherwise copy a ClickFix command, or loop dialogs, from a blank frame it made.
-  { key: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, label: "Enable scam protection", description: "Stops tricks aimed at you: dangerous links, fake browser lock-ups, paste-this-command scams and requests for your one-time codes.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], scripts: ["security/scam-guard-page.js"], macScripts: ["security/scam-guard-mac.js"], isolatedScripts: ["security/scam-guard-bridge.js"], inheritedFrames: true, trustedExempt: BUILTIN_PAYMENT, tab: PROTECTION_TAB.SCAM },
-  { key: PROTECTION_KEY.BLOCK_SHARED_CODES, label: "Block giving away codes and recovery phrases", description: "Stops pasting a one-time or recovery code into a message, and warns when you enter a wallet recovery phrase on a website.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
+  { key: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, label: "Enable scam protection", description: "Stops tricks a page plays on you: fake browser lock-ups, paste-this-command scams, invisible sign-in forms, notification and dialog tricks.", description: "Stops tricks aimed at you: dangerous links, fake browser lock-ups, paste-this-command scams and requests for your one-time codes.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], scripts: ["security/scam-guard-page.js"], macScripts: ["security/scam-guard-mac.js"], isolatedScripts: ["security/scam-guard-bridge.js"], inheritedFrames: true, trustedExempt: BUILTIN_PAYMENT, tab: PROTECTION_TAB.SCAM },
+  { key: PROTECTION_KEY.BLOCK_SHARED_CODES, label: "Block giving away codes and recovery phrases", description: "Stops pasting a one-time or recovery code into a message, and warns when you enter a wallet recovery phrase on a website.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SENSITIVE_SHARING, switchable: false },
+  // Next version (owner 2026-12-08, as 3P Matrix) — the Scam tab's second and third group switch (SCAM_GROUPS),
+  // independent of "Enable scam protection". The second owns the paste checks' script; the third has none.
+  { key: PROTECTION_KEY.WARN_SENSITIVE_SHARING, label: "Warn before you share sensitive information", description: "Stops or warns when you paste or type something you should not give away: a sign-in address, a code or a recovery phrase.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], isolatedScripts: ["security/share-guard.js"], tab: PROTECTION_TAB.SCAM },
+  { key: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, label: "Warn about suspicious sites and links", description: "Warns before you continue onto a site or link that looks like a scam.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM },
   { key: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE,  label: "Enable tamper detection", description: "Warns, with a risk rating, when something changes how a page works or sends your password, card number or IBAN elsewhere. The ticks below choose which pages are watched closely. Also covers the password-form, payment-skimmer and fake sign-in-window warnings.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT, MECH.TAMPER], scripts: ["security/tamper-guard-page.js"], isolatedScripts: ["security/tamper-guard-bridge.js"], inheritedFrames: true, tab: PROTECTION_TAB.TAMPER },
   // 5.1.3 — when tamper detection watches a page closely (core/tamper-guard.js ARMED_BY). Each its own tick, all
   // requiring the switch; decided in the service worker from the page's signals — no scripts of their own.

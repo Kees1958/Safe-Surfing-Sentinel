@@ -47,7 +47,7 @@ import { LEVEL, LEVEL_MAX, SAFER_REGIONS_LEVELS, LOG_PREFIX, SEVERITY, FIXED_LEV
          TAB_BAND_BASE, TAB_BAND_LEVELS, TAB_BAND_TABS_MAX, HIGH_RISK_GROUP_INDEX, HIGH_RISK_TAB_BASE } from "../data/constants.js";
 import { autoLevelOf, strictGroupSites, AUTO_ADULT_DOMAINS, ADULT_LEVEL } from "./auto-levels.js";
 import { isSessionOnly } from "./site-locks.js";
-import { PROTECTIONS, PROTECTION_BY_KEY, PROTECTION_KEY, PROTECTION_TAB, SCOPE, tabOf } from "../data/protections.js";
+import { PROTECTIONS, PROTECTION_BY_KEY, PROTECTION_KEY, PROTECTION_TAB, SCOPE, SCAM_GROUPS, tabOf } from "../data/protections.js";
 import { TAMPER_RULES } from "../data/tamper-rules.js";   // 5.1.5: the popup counts tamper signs
 import { HIGH_RISK_HOSTNAMES } from "../data/network-data.js";
 import { registeredDomain, isInDomainList } from "../util/domain.js";
@@ -192,12 +192,14 @@ export function protectionCounts(state, level) {
   function switchOn(key) { return level >= PROTECTION_BY_KEY[key].fromLevel && isProtectionEnabled(state, key); }
   const firewall = onTab(PROTECTION_TAB.BROWSING);
   const outside = firewall.filter((p) => p.scope === SCOPE.OUTSIDE_SAFER_REGIONS);
-  const scamOn = switchOn(PROTECTION_KEY.ENABLE_SCAM_PROTECTION);
+  // Next version (as 3P Matrix): the Scam tab has three switches (SCAM_GROUPS) — "on" when any is on.
+  const scamSwitches = SCAM_GROUPS.filter((key) => switchOn(key));
+  const scamOn = scamSwitches.length > 0;
   const tamperOn = switchOn(PROTECTION_KEY.WATCH_TAMPER_SENSITIVE);
   return {
     firewall: { active: activeIn(firewall), total: firewall.length, outside: { active: activeIn(outside), total: outside.length } },
     // the protections under the switch (its members), not the switch itself
-    scam: { on: scamOn, active: scamOn ? onTab(PROTECTION_TAB.SCAM).filter((p) => p.requires === PROTECTION_KEY.ENABLE_SCAM_PROTECTION).length : 0 },
+    scam: { on: scamOn, active: onTab(PROTECTION_TAB.SCAM).filter((p) => scamSwitches.includes(p.requires)).length },
     // the signs it watches for (data/tamper-rules.js) — the trigger ticks only choose which pages
     tamper: { on: tamperOn, signs: tamperOn ? TAMPER_RULES.length : 0 }
   };

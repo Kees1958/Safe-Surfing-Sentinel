@@ -141,7 +141,7 @@ export const SESSION_KEY = Object.freeze({           // chrome.storage.session �
   ALLOWED_ONCE: "tldm_allowed_once"                  // core/navigation-guard.js: tabId → sites allowed once
   // BLOCKED_DOWNLOADS removed (SSS 1.0.0, owner decision 2026-11-26) — Download Protection dropped entirely.
 });
-export const STATE_SCHEMA_VERSION = 5;               // 5 (4.5.8): untouched old DNS default → Control D + DNS4EU; 4 (4.4.5): locks on a shared-hosting suffix dropped; 3 (4.3.2): default-off protections unticked for older states; 2 (4.2.3): matrixRules global-only
+export const STATE_SCHEMA_VERSION = 6;               // 6 (next version): the Scam tab's two new switches follow an unticked "Enable scam protection"; 5 (4.5.8): untouched old DNS default → Control D + DNS4EU; 4 (4.4.5): locks on a shared-hosting suffix dropped; 3 (4.3.2): default-off protections unticked for older states; 2 (4.2.3): matrixRules global-only
 export const SITE_LOCKS_CAP       = 500;             // max locked sites incl. allow list (FIFO eviction of the oldest); 4.2.3: was 400
 export const MANUAL_TLDS_CAP      = 100;             // max hand-added safer-region TLDs
 export const ALLOW_LIST_LINE_MAX  = 253;             // max DNS name length — longer lines are ignored

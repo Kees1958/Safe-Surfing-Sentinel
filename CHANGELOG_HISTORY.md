@@ -24,6 +24,23 @@ the service worker (`core/recovery-phrase.js`) checks every word against the BIP
 2026.12.08-5, never loaded into pages) and opens the red warning `recoveryPhrase`. Not on built-in-whitelist sites.
 Tests: test-recovery-phrase (new), e2e-page-protections (pasted, 12 boxes, an ordinary sentence → no warning).
 
+**Scam tab: three switches** (owner 2026-12-08). `enableScamProtection` (blocks, `security/scam-guard-page.js` +
+`security/scam-guard-bridge.js`), new `warnSensitiveSharing` (ISOLATED bundle `security/share-guard.js`: ConsentFix,
+never-share codes, recovery phrase) and new `warnSuspiciousLinks` (navigation: XSS links, device-code pages,
+suspicious sites). `SCAM_GROUPS` + `SCAM_LIST_ORDER` (blocks before warnings) in `data/protections.js`; the policy counts
+only rows whose master is on. State migration v6: scam protection off → both new switches off. The recovery-phrase part
+moved from scam-guard-bridge.js to share-guard.js (so group 2 works with group 1 off).
+
+**DoubleClickjacking guard** (owner 2026-12-08, `blockDoubleClickjacking`, group 1). Part "double-click guard" in
+`security/scam-guard-bridge.js`, top frame only, mouse only: a press is stopped (pointerdown … click, window capture at
+document_start) when the page never saw a real mouse move (movementX/Y) and the window got focus or the tab became
+visible less than `APPEAR_GUARD_MS` (500) ago. A page load is not a sign (clicking "Next" page after page keeps working).
+The first real move removes every listener. Notice "Click ignored" (the dialog-notice part now has two kinds).
+Tests: shared code with 3P Matrix (its e2e-page-protections); checked here with a real-Chrome probe.
+Known limit: touch and pen are not guarded.
+
+**Backup code vs card number**: the never-share codes part skips a 13–19 digit number that passes Luhn.
+
 ## 2.2.0 (2026-12-07)
 
 **Field readers — deep check item 2** (owner 2026-12-08, as 3P Matrix "Next version"; design doc

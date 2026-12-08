@@ -75,5 +75,7 @@ because the threats it blocks (malicious third-party trackers, scam
 pages, abused TLDs) can appear on any site. `<all_urls>` is what lets
 the `declarativeNetRequest` rules and navigation checks apply
 everywhere, the same way a firewall or antivirus needs to see all
-traffic to do its job. No data from these pages is collected, stored,
-or transmitted outside the user's own device — see `PRIVACY.md`.
+traffic to do its job. No data from these pages is collected or stored.
+Only the domain name of a site that already looks suspicious is looked
+up online (domain age at rdap.org, security DNS at Control D and
+DNS4EU) — see `PRIVACY.md`.

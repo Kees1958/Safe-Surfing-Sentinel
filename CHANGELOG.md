@@ -3,6 +3,10 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.2.1
+
+**ClickFix protection blocks more commands.** More command shapes only malware uses are now blocked when a page tries to put them on your clipboard: a downloader started through the Program Compatibility Assistant (pcalua), a saved password plus a scheduled task in one line, cmd started quietly, cmd /c downloading a program with curl or running a batch file from %TEMP%, base64 handed to cmd or run with Invoke-Command, a download run by the Windows Script Host, a PowerShell or shell comment posing as a "verification" step, a whole HTML page with its own clipboard script, base64 decoded inside $(echo …) or by openssl straight into a shell or AppleScript, netcat reverse shells and Python one-liners that download. PowerShell with its script policy switched off, irm … | iex, and a download to /tmp followed by another command are blocked only when the page also shows ClickFix instructions (real install guides use them too).
+
 ## 2.2.0
 
 **Tamper protection notes when another site's script reads your password, card number or IBAN.**

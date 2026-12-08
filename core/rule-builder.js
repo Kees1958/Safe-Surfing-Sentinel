@@ -202,8 +202,8 @@ function protectionRules(state, group, safeTlds) {
     // core/auto-levels.js), same as every other list there; see that file's header.
     rules.push(rule(group, ID.SUSP_HOSTING_REGEX, PRIORITY.SECURITY_BLOCK, BLOCK, cond(tp, { regexFilter: BYETHOST_REGEX, isUrlFilterCaseSensitive: false, resourceTypes: [...RT.CODE_AND_LIVE] })));
   }
-  if (on(PROTECTION_KEY.BLOCK_3P_HTTP)) {                                               // 7
-    rules.push(rule(group, ID.HTTP_3P, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, whitelistPart(PROTECTION_KEY.BLOCK_3P_HTTP, L), { urlFilter: HTTP_URL_FILTER, domainType: "thirdParty", resourceTypes: [...RT.ALL_SUB] })));
+  if (on(PROTECTION_KEY.BLOCK_3P_HTTP)) {   // next version (owner 2026-12-07, as 3P Matrix): 3P scripts and frames only
+    rules.push(rule(group, ID.HTTP_3P, PRIORITY.SECURITY_BLOCK, BLOCK, cond(sub, whitelistPart(PROTECTION_KEY.BLOCK_3P_HTTP, L), { urlFilter: HTTP_URL_FILTER, domainType: "thirdParty", resourceTypes: [...RT.CODE] })));
   }
   // Abused TLDs and suspicious domains (SSS next version, owner 2026-12-04 — the same in 3P Matrix and 3D Matrix): two rows per
   // list, scripts and frames · WebSocket and WebTransport, at EVERY level from 2 (Strict too). `abusedTlds` excludes the

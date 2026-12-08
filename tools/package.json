@@ -1,6 +1,6 @@
 {
   "name": "sss-tools",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Build, verification and release tools for Safe Surfing Sentinel (never shipped).",
@@ -9,6 +9,7 @@
     "package-release": "node package-release.mjs",
     "e2e:exfil": "node e2e-exfil-channels.mjs --extension ..",
     "test:every-site": "node test-every-site-rules.mjs",
+    "test:safer-regions": "node test-safer-region-rules.mjs",
     "e2e:every-site": "node e2e-every-site-exfil.mjs --extension ..",
     "sync:lists": "node sync-shared-lists.mjs --github",
     "check:lists": "node sync-shared-lists.mjs --check"

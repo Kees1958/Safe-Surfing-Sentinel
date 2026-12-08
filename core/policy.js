@@ -43,7 +43,7 @@
 //   isInSaferRegions(state, host)       — 5.1.3: is the host's site inside the safer regions (its TLD on the list)?
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { LEVEL, LEVEL_MIN, LEVEL_MAX, SAFER_REGIONS_LEVELS, LOG_PREFIX, SEVERITY, FIXED_LEVEL, SITE_STATUS,
+import { LEVEL, LEVEL_MAX, SAFER_REGIONS_LEVELS, LOG_PREFIX, SEVERITY, FIXED_LEVEL, SITE_STATUS,
          TAB_BAND_BASE, TAB_BAND_LEVELS, TAB_BAND_TABS_MAX, HIGH_RISK_GROUP_INDEX, HIGH_RISK_TAB_BASE } from "../data/constants.js";
 import { autoLevelOf, strictGroupSites, AUTO_ADULT_DOMAINS, ADULT_LEVEL } from "./auto-levels.js";
 import { isSessionOnly } from "./site-locks.js";

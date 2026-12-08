@@ -9,6 +9,47 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## 2.2.0 (2026-12-07)
+
+**Field readers — deep check item 2** (owner 2026-12-08, as 3P Matrix "Next version"; design doc
+claude/3p-matrix-design-deep-check-on-suspicion.md). Same page-script watch (`watchFieldReaders`, started from
+`startOutgoing`), rule `tgFieldReader` (15 points, DYNAMIC, page rule — bridge PAGE_RULES copy updated) and service-worker
+filter (`lateScriptFinding`, RDAP candidate) as 3P Matrix. SSS's page script had no stack attribution: `stackOrigin` /
+`callerOrigin` and their constants (ORIGIN_EXTENSION, STACK_*) were taken over from 3P Matrix 5.2.0 FP1 for this sign
+only (no hook traps added). Verified in real Chromium: another site's script reads a typed card number and sends it —
+the warning lists both "Card number copied to another site" and "Other site's script reads your input"; the page still
+gets its value.
+
+**Known-attack signs — deep check item 1** (owner 2026-12-08, as 3P Matrix "Next version", where the technical
+record is). Same table (`data/known-attack-signs.js`, lists 2026.12.08-4, Shared_Extension_Utilities aab6dc5), service
+worker (`core/known-attacks.js`, identical to 3P Matrix's; `core/tamper-guard.js deepCheck` from `evaluate` and
+`onHello`, `setSiteRiskSource(Badge.getRisk)`, `ARMED_BY.DEEP_CHECK`), bridge (`deepSearch`) and MAIN-world globals
+answer. Rule `tgKnownAttack`, 60 points. Verified in real Chromium: a checkout page that turns Suspicious and carries
+two window globals get "Signs of a known attack — OPTIMJACK"; the same page without them does not.
+
+**Form-data DNS check (owner 2026-12-07, design doc claude/3p-matrix-design-form-data-dns-check.md, built with its
+proposed defaults).** New derived tamper rule `tgDnsBlockedDest` (DYNAMIC, 60 points, label "Receiver blocked by DNS
+check" — TAMPER_LABEL_MAX_CHARS). core/tamper-guard.js `maybeCheckDnsBlock`, called from `decide()` for
+PASSWORD/CARD/IBAN/SEED_SENT only: the same shape as the domain-age check (T3) — once per host per page
+(rec.dnsChecked, TAMPER_DNS_LOOKUPS_MAX_PER_PAGE), once per session and DNS choice (_dnsVerdicts, TAMPER_DNS_CACHE_CAP),
+result applied as a later finding, dropped when the page changed. `checkDns()` exported from core/online-checks.js and
+reused as-is with state.dns (first, second); BLOCKED from either provider counts, ALLOWED/UNAVAILABLE add nothing.
+The password-form warning page (warnPasswordForms) is not changed (open question 2 of the design).
+Lists 2026.12.08 (comment-only release of data/builtin-domains.js).
+
+Same changes as 3P Matrix 6.1.0 (see that project's CHANGELOG_HISTORY.md for the full reasoning and the Chrome 158
+tests): fake-payment-handler block removed; plain-HTTP block narrowed to 3P scripts and frames
+(`minimum_chrome_version` 120 → 154 — Chrome 154 asks before public HTTP sites); browser-locker "Go back" walks back
+(LEAVE.SITE) and page-scam/exfil warnings wait while it walks; ClickFix: setData/add wrappers, selection on copy/cut,
+blank frames (inheritedFrames on enableScamProtection + first-access hooks), normalisation, new patterns; site check:
+hacked-WordPress page (−45), domain shape (SketchyUrlCheck item 8, small) and redirect chain (core/redirect-chain.js,
+−16). Shared library files SketchyUrlCheck.js and CombinationScoring.js are byte-identical to 3P Matrix 6.1.0's.
+SSS has no download check, so SketchyUrlCheck item 9 (file from a WordPress folder) never runs here.
+Lists 2026.12.04-4 synced (was -3). Checked in Chrome 158 by the shared ClickFix harness (writeText, setData,
+selected textarea, blank frame: clipboard left as it was; 11 new pattern cases blocked, 3 documentation commands not).
+
+**tools 2.2.0:** shared-lists.json → lists 2026.12.04-4.
+
 ## 2.1.0 (2026-12-04)
 
 **tools 2.1.0:** `sync-shared-lists.mjs` + `shared-lists.json` (lists from Shared_Extension_Utilities; `npm run check:lists`); `test-every-site-rules.mjs`, `e2e-every-site-exfil.mjs` added. Release: ONE zip, `safe-surfing-sentinel-2.1.0-extension.zip` (folder `Safe-Surfing-Sentinel/`), docs and tools on GitHub only (FAMILY_RULES).

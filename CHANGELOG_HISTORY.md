@@ -9,7 +9,7 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
-## Next version
+## 2.2.1 (2026-12-08)
 
 **Fake password field** (owner 2026-12-08). A text field whose typing CSS shows as dots (`-webkit-text-security`)
 counts as a password field: `security/password-form-guard.js` and `security/sec-form-submit-hook.js` (at submit, ≤ 20
@@ -40,6 +40,8 @@ Tests: shared code with 3P Matrix (its e2e-page-protections); checked here with 
 Known limit: touch and pen are not guarded.
 
 **Backup code vs card number**: the never-share codes part skips a 13–19 digit number that passes Luhn.
+
+**tools 2.2.1:** version only (the new protections are tested by 3P Matrix's suite and a real-Chrome probe).
 
 ## 2.2.0 (2026-12-07)
 

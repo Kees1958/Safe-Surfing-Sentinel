@@ -3,7 +3,7 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
-## Next version
+## 2.2.1
 
 **Fake password fields: a text field made to look like a password field now counts as one.**
 

@@ -3,6 +3,14 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## Next version
+
+**Fake password fields: a text field made to look like a password field now counts as one.**
+
+**Warns when you enter a wallet recovery phrase on a website.**
+
+**Lists release 2026.12.08-5**: the recovery-phrase word list.
+
 ## 2.2.0
 
 **Tamper protection notes when another site's script reads your password, card number or IBAN.**

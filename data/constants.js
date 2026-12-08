@@ -8,7 +8,6 @@
 // here; import it instead.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { AUTO_TLD_MODE } from "./tld-constants.js";
 // DownloadSentinel's own constants (vendored, lib/downloadsentinel — 3.5.2 since 3P Matrix 4.4.0; 3.3.1 in 4.3.7–4.3.x). Where 3P Matrix and DS share a
 // value (DNS providers, download defaults) it is taken FROM there, never re-typed (4.3.0, B2).
 import { APP as DS_APP } from "../lib/downloadsentinel/util/AppConstants.js";
@@ -111,7 +110,7 @@ export const SAFER_REGIONS_LEVELS = Object.freeze([LEVEL.SMART]);
 // Levels at which the built-in whitelist (data/builtin-domains.js) is applied (owner 2026-12-04, SSS next version: levels 2
 // and 3, never 4 or 5 — the same in 3P Matrix and 3D Matrix): its 3P scripts/frames are allowed by a level's 3P block,
 // the "on every site" protections do not block it (core/rule-builder.js whitelistPart), and a first-party visit to one
-// of its hosts is exempt from the outside-safer-regions group (and, for its payment hosts, from blockPaymentHandlers).
+// of its hosts is exempt from the outside-safer-regions group (and, for its payment hosts, from the Scam protection bundle).
 // Single switch read by core/rule-builder.js and core/script-builder.js.
 export const BUILTIN_EXEMPT_LEVELS = Object.freeze([LEVEL.MILD, LEVEL.SMART]);
 
@@ -156,12 +155,7 @@ export const ALLOW_LIST_LINE_MAX  = 253;             // max DNS name length — 
 export const SHARED_HOSTING_SUFFIXES = Object.freeze(["sharepoint.com"]);
 
 // ── Safer regions (TLD whitelist) ────────────────────────────────────────────────
-// Which country codes are added automatically — FIXED, no user control (0.2.4: the popup's
-// 4-position "Auto-add country codes" slider is removed). Same default as uBlock Stripped Dynamic
-// (since its 0.0.3): CONTINENT = the countries named by the browser's languages + every country on
-// the user's continent that speaks one of them (or a readable relative). (4.2.3: the enum lives in
-// data/tld-constants.js, so this is the enum value itself — no duplicated number, no runtime check.)
-export const SAFER_REGIONS_AUTO_MODE = AUTO_TLD_MODE.CONTINENT;
+// Which country codes are added automatically is fixed — the rules live in core/tld-engine.js (no user control).
 // Never ADD a TLD from the HaGeZi abused-TLD list (data/spam-tlds.js) automatically — the base set
 // already leaves biz/shop/store/site/online out; this extends the same rule to auto-added country
 // codes (e.g. cf, cm, ga, gq, ml, ng, pw). A TLD the user adds by hand is always kept (their choice).
@@ -183,7 +177,7 @@ export const RULE_LOCAL_ID = Object.freeze({
   // 23 was SUSP_HOSTING (Kees1958-list hard block) — removed 1.0.1, see core/rule-builder.js. Left as a
   // gap rather than renumbered or reused, so no stored/in-flight rule ID from an older build collides.
   SUSP_HOSTING_REGEX:   24,  // blockSuspicious3p — byethost* regex
-  HTTP_3P:              30,  // block3pHttp — third-party plain HTTP
+  HTTP_3P:              30,  // block3pHttp — third-party scripts and frames over plain HTTP (next version: no other types)
   SPAM_TLD_BLOCK:       40,  // blockAbusedTlds (L2+) — 3P scripts/frames from abused TLDs
   SPAM_TLD_LIVE:        41,  // blockAbusedTldsLive (L2+, SSS next version) — 3P WebSocket/WebTransport from abused TLDs
   SUSP_DOMAIN_CODE:     42,  // blockSuspiciousDomains (L2+, SSS next version) — 3P scripts/frames from data/scam-host-list.js
@@ -309,7 +303,7 @@ export const EXFIL_METHODS = Object.freeze(["post", "put", "patch"]);
 export const USUAL_PORTS = Object.freeze([443, 8443]);
 export const CDN_HOST_MARKER = "cdn";                                          // L4 cdn allow: substring of the HOST name
 export const CDN_URL_FILTER_FALLBACK = "*" + CDN_HOST_MARKER + "*";               // L4 cdn allow when CDN_HOST_REGEX is unsupported (looser: whole URL)
-export const HTTP_URL_FILTER = "|http://";                                     // block3pHttp: plain-HTTP request URLs
+export const HTTP_URL_FILTER = "|http://";                                     // block3pHttp: plain-HTTP script/frame URLs
 export const CDN_HOST_REGEX = "^[a-z][a-z0-9+.-]*://[^/]*cdn[^/]*(/|$)";        // "cdn" in host only
 export const IP_LITERAL_REGEX = "^[a-z]+://(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}([:/]|$)|\\[[0-9a-fA-F:]+\\])";
 // Any explicit port EXCEPT those in USUAL_PORTS (443, 8443) — one RE2 regex (no look-ahead available),
@@ -407,6 +401,12 @@ export const SCORE = Object.freeze({
   ACTIVE_THREAT_HOST:   -30,
   // DOWNLOAD_NO_CLICK removed (SSS 1.0.0, owner decision 2026-11-26) — it only fed the download-score.js
   // check, which is gone with Download Protection.
+  // Next version (owner 2026-12-07, as 3P Matrix) — a page opened from a WordPress system folder (lib SketchyUrlCheck
+  // .hackedWordPressPage): a strong signal, warns on its own; still "suspicious" (not below PHISHING_BELOW).
+  HACKED_WORDPRESS_PAGE: -45,
+  // Next version — reached through a redirect chain across REDIRECT_CHAIN.MIN_SITES or more sites
+  // (core/redirect-chain.js): a small signal, just past STACK_MIN_SIGNAL (−15) so it adds up with other signs.
+  REDIRECT_CHAIN:       -16,
   FLOOR:                -100
 });
 // 4.4.1 — the open-platform tables (DEV_HOSTING_PLATFORMS, ORG_PAGE_PLATFORMS of 4.4.0) moved into the shared
@@ -429,6 +429,8 @@ export const SITE_DIALOG_FROM = Object.freeze({
   [LEVEL.HIGH]:   -20,
   [LEVEL.STRICT]: -15
 });
+// Next version — redirect chains (core/redirect-chain.js): sites counted per chain, and the most hops kept per tab.
+export const REDIRECT_CHAIN = Object.freeze({ MIN_SITES: 4, MAX_HOPS: 25 });
 export const SEVERITY = Object.freeze({ NONE: "none", SUSPECT: "suspect", PHISHING: "phishing" });
 export const RDAP_YOUNG_DAYS  = DS_APP.RDAP_YOUNG_DAYS;    // 4.4.1: from DS (single source)
 export const RDAP_RECENT_DAYS = DS_APP.RDAP_RECENT_DAYS;
@@ -796,6 +798,9 @@ export const TAMPER_GENERIC_INFRA_MIN_PARTS = 2;
 // (core/tamper-guard.js maybeCheckDomainAge), exactly like the download check's late VirusTotal answer.
 export const TAMPER_RDAP_LOOKUPS_MAX_PER_PAGE = 5;      // guard (B6): at most this many RDAP calls per page
 export const TAMPER_RDAP_CACHE_CAP = 500;               // a host is asked once per session (oldest dropped)
+// 2.2.0 (as 3P Matrix 6.1.0) — DNS check of the site a typed secret was sent to (core/tamper-guard.js maybeCheckDnsBlock).
+export const TAMPER_DNS_LOOKUPS_MAX_PER_PAGE = 5;       // guard (B6): at most this many hosts checked per page
+export const TAMPER_DNS_CACHE_CAP = 500;                // a host is checked once per session and DNS choice (oldest dropped)
 // 5.2.0 (FP4, design doc "Tamper false positives on sign-in pages" — host-filtering half only; the scoring half,
 // TAMPER_SIGN_IN_ORIGIN_FACTOR, is NOT ported: it depends on FP1's call-stack origin tracking, which SSS does not
 // have, and would otherwise default every finding on these pages to origin UNKNOWN — silently zeroing their risk).

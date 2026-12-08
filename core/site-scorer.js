@@ -20,7 +20,7 @@
 // visit — downloading from it is, and that stays fully scored by the download check (warnRiskyDownloads).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { SCORE, SEVERITY, USUAL_PORTS, SITE_DIALOG_FROM } from "../data/constants.js";
+import { SCORE, SEVERITY, USUAL_PORTS, SITE_DIALOG_FROM, REDIRECT_CHAIN } from "../data/constants.js";
 import { SPAM_TLDS, SPAM_TLD_EXCEPTIONS } from "../data/spam-tlds.js";
 import { matchActiveThreatDelivery, activeThreatLabel, ACTIVE_THREAT_SIGNAL_SOURCE, ACTIVE_THREAT_NOTE_SIGNAL_SOURCE, PLATFORM_SIGNAL_SOURCE } from "../data/active-threat-hosts.js";
 import { parseHttpUrl, registeredDomain, tldOf, isIpHost, isPrivateHost, isInDomainList } from "../util/domain.js";
@@ -51,7 +51,7 @@ function scaled(risk, base) {
 // data/scam-host-list.js (merged HaGeZi + Kees1958, 1.0.1). Same algorithm the old HostList.lookup()
 // used (full hostname, then drop one leftmost label at a time) — a handful of entries are themselves
 // 3+ labels (multi-label dyndns providers), so a plain two-label check would miss a subdomain of one of
-// those. A Set, built once, keeps each candidate check O(1) instead of scanning all 2775 entries.
+// those. A Set, built once, keeps each candidate check O(1) instead of scanning every entry.
 const SCAM_HOST_SET = new Set(SCAM_HOST_DOMAINS);
 function scamHostLookup(host) {
   if (!host) return null;
@@ -118,7 +118,7 @@ export function dialogDecision(local, level) {
   return WarnPolicy.siteDecision({ score: local.score, threshold, entries: local.entries });
 }
 
-export function scoreLocal(url) {
+export function scoreLocal(url, context = {}) {      // context.redirectSites: next version, core/redirect-chain.js
   const p = parseHttpUrl(url);
   if (!p || isPrivateHost(p.host)) return null;
   const host = p.host;
@@ -140,9 +140,13 @@ export function scoreLocal(url) {
         entries.push({ score: 0, label: sig.replace(SIGNAL_SUFFIX_RE, "").trim(), source: "SketchyUrl" });
       }
     }
-    const hostHit = scamHostLookup(host);
-    if (hostHit) entries.push({ score: scaled(SCORE.SCAM_HOST_RISK, SCORE.HOST_LIST_BASE), label: `Free-hosting / dynamic-DNS domain (${hostHit.matchedDomain})`, source: "HostList" });
     const domHit = SuspiciousDomains.lookup(host);
+    const risky = RiskyHostingSites.lookup(host);
+    // Next version (lists 2026.12.04-2): the block list now holds every source host, also those the two curated
+    // tables already rate (duckdns.org, transfer.sh, …). Same rule as HostList ("no double counting"): a host one
+    // of those tables rates is scored by that table only — so the site check scores exactly as before.
+    const hostHit = (domHit || risky) ? null : scamHostLookup(host);
+    if (hostHit) entries.push({ score: scaled(SCORE.SCAM_HOST_RISK, SCORE.HOST_LIST_BASE), label: `Free-hosting / dynamic-DNS domain (${hostHit.matchedDomain})`, source: "HostList" });
     const domHitIsSiteItself = !!domHit && (host === domHit.matchedDomain || host === WWW_PREFIX + domHit.matchedDomain);
     if (domHit && !domHitIsSiteItself) {
       const platform = DeliveryPatterns.isOpenPlatform(domHit.matchedDomain);
@@ -150,7 +154,6 @@ export function scoreLocal(url) {
                      label: platform ? `Hosted on a platform where anyone can publish, sometimes misused (${domHit.matchedDomain})`
                                      : `Domain has been misused in the past (${domHit.matchedDomain})` });
     }
-    const risky = RiskyHostingSites.lookup(host);
     // 4.5.0: data/active-threat-hosts.js — a host under active, observed abuse right now,
     // AND the URL looks like that campaign's actual delivery (archive/executable path,
     // plus a path-shape gate for github.com/gitlab.com, which also serve their entire
@@ -179,6 +182,19 @@ export function scoreLocal(url) {
         source: "LookalikeDomain"
       });
     }
+  }
+
+  // Next version (owner 2026-12-07, as 3P Matrix): a page opened from a WordPress system folder — the typical home of
+  // a phishing kit on a hacked site. Path-based, so judged per address (scoreLocal is not cached per site).
+  const wpFolder = SketchyUrlCheck.hackedWordPressPage(p.pathname);
+  if (wpFolder) {
+    entries.push({ score: SCORE.HACKED_WORDPRESS_PAGE, source: "HackedWordPress",
+                   label: `Page opened from a WordPress system folder (${wpFolder}) — typical of a phishing kit on a hacked site` });
+  }
+  // Next version: reached through a redirect chain across many different sites (a score signal only).
+  if (Number.isInteger(context.redirectSites) && context.redirectSites >= REDIRECT_CHAIN.MIN_SITES) {
+    entries.push({ score: SCORE.REDIRECT_CHAIN, source: "RedirectChain",
+                   label: `Reached through redirects across ${context.redirectSites} different sites` });
   }
 
   if (p.port && !USUAL_PORTS.includes(Number(p.port))) {

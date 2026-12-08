@@ -9,7 +9,7 @@
 //   E6 window.open, location.href = …, a script-submitted form to a new window.
 //   Negative: the same binary body to the page's own site; a Worker message without a secret; a navigation to another
 //   site without the value; a blank frame's fetch to the page's own site.
-// Also: the tamper protection's registrations carry matchOriginAsFallback, and only they do.
+// Also: the tamper protection's registrations carry matchOriginAsFallback, and only they and Scam protection's do (2.2.0).
 // SSS runs at its fixed level (no slider): the page is watched closely by its /checkout address.
 // Test hosts are mapped to a local server (--host-resolver-rules); rule ids and texts come from the extension's own
 // modules (C39a).
@@ -160,8 +160,9 @@ try {
   const tamperRegs = regs.filter((r) => r.js.includes(TAMPER_SCRIPT));
   ok("E3: the tamper protection's registrations set matchOriginAsFallback", tamperRegs.length > 0 &&
      tamperRegs.every((r) => r.matchOriginAsFallback === true), tamperRegs);
-  ok("E3: …and only they do", regs.filter((r) => r.matchOriginAsFallback === true).every((r) =>
-     r.js.includes(TAMPER_SCRIPT) || r.js.includes("security/tamper-guard-bridge.js")), regs.map((r) => [r.id, r.matchOriginAsFallback]));
+  ok("E3: …and only they and Scam protection's do (2.2.0)", regs.filter((r) => r.matchOriginAsFallback === true).every((r) =>
+     r.js.includes(TAMPER_SCRIPT) || r.js.includes("security/tamper-guard-bridge.js") ||
+     r.js.includes("security/scam-guard-page.js") || r.js.includes("security/scam-guard-bridge.js")), regs.map((r) => [r.id, r.matchOriginAsFallback]));
 
   function isWarning(p) { return p.url().includes(C.TAMPER_WARNING_PAGE); }
   function nextWarning(timeout) {

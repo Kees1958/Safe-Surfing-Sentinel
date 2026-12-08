@@ -84,8 +84,8 @@ repo rather than living only in chat history.*
 
 - **The family rules and the full programming manual** of every Kees1958 extension live in
   [Shared_Extension_Utilities/principles](https://github.com/Kees1958/Shared_Extension_Utilities/tree/main/principles):
-  `FAMILY_RULES.md` (read first; it wins where a manual differs) and `Xplainer_Programming_principles_audit.md` (the
-  manual SSS follows, shared with 3P Matrix). This file keeps only SSS's own style rules.
+  `FAMILY_RULES.md` (read first; it wins where a manual differs) and `PROGRAMMING_PRINCIPLES.md` (the one full
+  manual for every extension, merged 2026-12-04). This file keeps only SSS's own style rules.
 - **Data lists are copied, never built or edited here:** `tools/sync-shared-lists.mjs` copies them from
   Shared_Extension_Utilities (map: `tools/shared-lists.json`); `npm run check:lists` before every release.
 

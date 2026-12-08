@@ -35,10 +35,10 @@
 
 import { LEVEL_INFO, LOG_PREFIX, SEVERITY, WARNING_PAGE, WARNING_TARGET_PARAM, WARNING_REASON_PARAM, WARNING_REFERRER_PARAM,
          CHROME_BLOCKED_BY_CLIENT_ERROR, CHROME_NEW_TAB_URL,
-         RT, TAMPER_WARNING_PAGE, TAMPER_WARNING_ID_PARAM } from "./data/constants.js";
+         RT, TAMPER_WARNING_PAGE, TAMPER_WARNING_ID_PARAM, REDIRECT_CHAIN } from "./data/constants.js";
 import * as M from "./data/message-types.js";
 import { defaultState, loadState, saveState, withStateLock, isValidHost } from "./data/state-storage.js";
-import { PROTECTION_BY_KEY, PROTECTION_KEY } from "./data/protections.js";
+import { PROTECTION_KEY } from "./data/protections.js";
 import { PAGE_SCAM_REASON_BY_ID, PAGE_SCAM_KIND, LEAVE, ALLOW_FROM } from "./data/page-scam-reasons.js";
 import { DEVICE_CODE_URL_PATTERNS } from "./data/device-code-pages.js";
 import { siteStatus } from "./core/policy.js";
@@ -50,6 +50,7 @@ import { evaluateSite } from "./core/online-checks.js";
 import { popupModel, firewallBlockCount } from "./core/view-models.js";
 import * as Badge from "./core/badge.js";
 import * as Guard from "./core/navigation-guard.js";
+import * as RedirectChain from "./core/redirect-chain.js";      // next version — redirect chains as a site-check signal
 import * as DeviceCode from "./core/device-code-guard.js";          // 4.7.0 — warnDeviceCodePages
 import { EXFIL_URL_PATTERNS } from "./data/exfil-channels.js";   // 5.1.3 — the exfiltration listener's filter
 import * as XssLink from "./core/xss-link-guard.js";                // 5.1.2 — warnXssLinks
@@ -63,11 +64,12 @@ import * as TabLocks from "./core/tab-locks.js";
 import * as Exfil from "./core/exfil-guard.js";                 // 4.6.0 — exfiltration block → site warning
 import { leaveSite } from "./core/leave-site.js";               // 4.6.0 — "Go back" that leaves the site
 import { passwordFormDecision, fakeWindowDecision } from "./core/password-form.js"; // 4.6.0 warnPasswordForms; 4.7.0 blockFakeSignInWindow
-import { isWhitelisted, toggleWhitelist, allowListSites, addSiteToWhitelist, removeSiteFromWhitelist, clearWhitelist,
+import { toggleWhitelist, allowListSites, addSiteToWhitelist, removeSiteFromWhitelist, clearWhitelist,
          clearSessionWhitelist, importWhitelist, addToAllowList } from "./core/site-locks.js";
 import { exportWhitelistFile, parseWhitelistFile } from "./data/whitelist-io.js";
 import * as Tamper from "./core/tamper-guard.js";                 // 5.1.0 — Tamper Guard decisions
 Tamper.setMarkSink(Badge.setTamperRating);                        // 5.1.3 — the page's tamper rating on the badge ("?" / "!")
+Tamper.setSiteRiskSource(Badge.getRisk);                          // next version — the site check's verdict starts the deep check
 Badge.init();                                                      // 5.1.3 — every SW start: Chrome's own block count, grey
 import * as TamperWarnings from "./core/tamper-warnings.js";      // 5.1.0 — its warning windows
 import { ALLOW_CATEGORY } from "./data/allow-categories.js";
@@ -142,6 +144,7 @@ loadState().then(async (state) => { await TabLocks.rebuild(state); await applySe
 // The XSS pre-check runs before the state is loaded, as before.
 chrome.webRequest.onBeforeRequest.addListener((details) => {
   if (details.tabId < 0) return;
+  RedirectChain.onMainFrameRequest(details);            // next version: one hop of the chain (memory only)
   syncTabBand(details.tabId, details.url);              // before the page creates its frames
   const mayBeXss = XssLink.mayBeXssLink(details);
   loadState().then(async (state) => {
@@ -157,8 +160,15 @@ chrome.webNavigation.onCommitted.addListener((details) => {
   const p = parseHttpUrl(details.url);
   TabSites.setTopHost(details.tabId, p ? p.host : "");
   Tamper.onCommitted(details.tabId, details.url);       // 5.1.0 — a tracked tab's new page (cooldown or standby)
+  const chainSites = RedirectChain.onTopCommitted(details);   // next version: sites the tab passed to get here
   if (!p) return;
   Badge.clearRiskIfOtherSite(details.tabId, registeredDomain(p.host));
+  // Next version: a long redirect chain is known only now (Chrome marks a script redirect at commit) — the page is
+  // checked once more with it as a signal. Below the line nothing changes; at or past it the warning opens.
+  if (chainSites >= REDIRECT_CHAIN.MIN_SITES) {
+    loadState().then((state) => Guard.checkNavigation(details, state, true, { redirectSites: chainSites }))
+      .catch((e) => console.error(LOG_PREFIX, "redirect-chain check:", e));
+  }
   loadState().then((state) => Badge.setSiteIcon(siteStatus(state, p).status, details.tabId))
     .catch((e) => console.error(LOG_PREFIX, "tab icon:", e));
 });
@@ -212,6 +222,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   releaseBand(tabId);
   Badge.releaseTab(tabId);
   Guard.releaseTab(tabId);
+  RedirectChain.releaseTab(tabId);                      // next version
   TabSites.releaseTab(tabId);
   Tamper.releaseTab(tabId);                             // 5.1.0 — its watch record and warning window
 });

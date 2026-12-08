@@ -3,6 +3,36 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.2.0
+
+**Tamper protection notes when another site's script reads your password, card number or IBAN.**
+
+**Suspicious pages are checked once for the traces of known attacks.**
+
+**Both new checks skip sites on the built-in whitelist.**
+
+**Form data sent to a site your DNS check blocks** (owner 2026-12-07, design doc claude/3p-matrix-design-form-data-dns-check.md): when Tamper protection sees a typed password, card number, IBAN or recovery phrase sent to another site, that site is checked once against the security DNS service you chose in Options. If the service blocks it, the warning gets a new sign, "Receiver blocked by DNS check" (High on its own, Critical together with the sent data). The first warning never waits for the answer; "clean" or "no answer" adds nothing. Only the site's name goes to your chosen DNS service, nothing is stored.
+
+**Lists release 2026.12.08-4**: new list of known-attack signs; fresh upstream lists (HaGeZi, Public Suffix List, popular sites); the built-in whitelist only got new comments.
+
+**Lists release 2026.12.04-4** (Shared_Extension_Utilities, owner-approved review for 3P Matrix 6.0.0): abused-TLD scores 27 → 38 and risky platforms 48 → 50 — these only feed the site rating; nothing more is blocked.
+
+**ClickFix protection closes three copy routes** (owner 2026-12-07, as 3P Matrix, found by testing in Chrome 158). A command was still copied when the page's own copy listener filled the clipboard, when a hidden text field was selected and copied, or when the copy ran inside a small blank frame the page made. All three are blocked now (the clipboard keeps what it had) and open the red warning. The text is also normalised before it is checked, so escape characters (p^o^w^e^r^s^h^e^l^l), invisible characters and look-alike letters no longer hide a command. New command patterns: cmd started through %COMSPEC% or running another command's output (for /f), programs fetched from WebDAV or raw-IP network paths, reverse shells (/dev/tcp), PowerShell built from character codes or reordered pieces, hiding the console window, switching off Defender scanning, decoded base64 run at once, and a command followed by a "verify you are human" comment. Scam protection now also runs in blank same-site frames.
+
+**Three new signs for "Warn when opening a site that looks suspicious"** (owner 2026-12-07):
+- A page opened from the system folders of a WordPress site (/wp-includes/, /wp-content/…, .html pages in /wp-admin/, /.well-known/) — where phishing kits on hacked sites live. Strong: warns on its own at every level. Pictures and files there are not pages and do not count; Chrome's "change password" address is exempt.
+- An odd domain name: very long, five or more hyphens, "--" outside punycode, or an underscore. A small sign: it only adds up with others.
+- Reached through redirects across four or more different sites (server redirects and script redirects). A small sign, same rule. Sign-in and payment providers on the built-in whitelist are not counted, and nothing is stored: the chain lives in memory for the open tab only.
+
+**Changes shared with 3P Matrix** (owner 2026-12-07):
+- **Plain-HTTP block narrowed to scripts and frames**: the row is now "Block 3P scripts and frames sent over plain, unencrypted HTTP". Chrome does the rest itself: on an HTTPS page it blocks or upgrades plain-HTTP requests, and from Chrome 154 it asks before opening a public site without HTTPS. Code and frames from other sites over plain HTTP are still blocked, also on a plain-HTTP page you chose to open. Safe Surfing Sentinel now needs Chrome 154 or newer (was 120).
+- **"Block sites from registering a fake payment handler" removed**: Chrome no longer lets a page do this. In Chrome 158 a page's payment manager offers only a hint text and a delegation setting; a payment handler is installed only inside Chrome's own payment window, which this protection never touched. Known payment providers' own pages stay exempt from Scam protection, as before.
+- **"Go back" on the browser-locker warning goes back**: it walks back past the scam site to the page you came from, as the other red warnings do, instead of opening a new tab. Chrome's back button skips history entries a page added without a click, and so does this walk (tested in Chrome 158). A new tab opens only when the tab has no earlier website. While "Go back" walks past a site, the page-scam and data-sending warnings no longer reopen on a page passed on the way (the blocks themselves stay).
+
+**Safer regions follow your country, not your continent** (owner 2026-12-04). The automatic country codes are now: your country (the one in your browser language, e.g. English (Ireland) → .ie); its neighbouring countries that speak your language or one its speakers read (Germany → Austria, Switzerland, Belgium, Luxembourg; Czechia → Slovakia); the mother country for a few languages (Brazil → Portugal, Ireland → UK); and .eu only when your country is in the EU. A browser language without a country (plain "Portuguese", "Spanish (Latin America)") uses the country of your computer's time zone when that country speaks it, otherwise a fixed list. Before, every country on your continent that spoke your language was added, and every EU language added .eu. New list `data/country-geo.js` (borders from GeoNames, CC BY 4.0; time zones from the IANA tz database) — lists release 2026.12.04-3. Your own added and removed TLDs are kept.
+
+**Suspicious-domains list now blocks every listed host** (lists release 2026.12.04-2, Shared_Extension_Utilities 6e9fe4a). The list was made from the rating table, which leaves out hosts that are already rated elsewhere — so 22 hosts were rated but never blocked: the 15 free dynamic-DNS services (duckdns.org, ddns.net, hopto.org, zapto.org, …), file-sharing hosts (transfer.sh, sendspace.com, bayfiles.com, paste.ee, glitch.me) and two test hosts. They are blocked now (3P scripts, frames, WebSocket/WebTransport, data sent). Owner decision: 9 big website hosts that many normal sites use (github.io, raw.githubusercontent.com, pages.dev, vercel.app, netlify.app, web.app, onrender.com, surge.sh, sourceforge.net) stay rated only, never blocked. 3341 → 3363 domains. The site check scores exactly as before: a host the risky-platforms or risky-hosting table already rates is scored by that table only (core/site-scorer.js — the same no-double-counting rule as the rating table; checked on all 6734 hosts and subdomains).
+
 ## 2.1.0
 
 **Never runs with an old service worker** (owner 2026-12-04): the popup compares the manifest version on disk with the version the service worker started with, and reloads the extension when they differ (`ui/stale-worker.js`). That happens when an unpacked folder is overwritten with a new version without pressing reload on chrome://extensions.

@@ -29,6 +29,7 @@ import { effectiveLevel, isProtectionActive, isAllowedFor } from "./policy.js";
 import { ALLOW_CATEGORY_OF_TAB } from "../data/allow-categories.js";
 import { isAllowedOnce, warningUrlFor } from "./navigation-guard.js";
 import { parseHttpUrl, registeredDomain } from "../util/domain.js";
+import { isLeaving } from "./leave-site.js";
 
 // Content-script kinds → the protection that must be active (one place).
 const PROTECTION_FOR_KIND = Object.freeze({
@@ -57,6 +58,9 @@ export async function onPageScamBlocked(state, kind, sender) {
 export async function openPageScamWarning(state, kind, key, sender) {
   const tab = sender && sender.tab;
   if (!tab || !Number.isInteger(tab.id) || _opening.has(tab.id)) return false;
+  // Next version: no warning while "Go back" walks this tab past the site (core/leave-site.js) — a scam page passed on
+  // the way (e.g. a browser locker that starts its dialog loop on load) must not pull the tab back to the warning.
+  if (isLeaving(tab.id)) return false;
   const page = parseHttpUrl(tab.url || "");
   if (!page) return false;                                                   // already on the warning / a browser page
   if (!isProtectionActive(state, key, effectiveLevel(state, page))) return false;

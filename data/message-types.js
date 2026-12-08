@@ -45,6 +45,7 @@ export const MSG_TAMPER_SIGNALS       = "TAMPER_SIGNALS";        // { card, card
 export const MSG_TAMPER_REPORT        = "TAMPER_REPORT";         // { rule, detail } — a finding (data/tamper-rules.js) → { arm }
 // SW → content script (chrome.tabs.sendMessage, every frame of the tab): start the closer watching.
 export const MSG_TAMPER_ARM           = "TAMPER_ARM";            // {}
+export const MSG_TAMPER_DEEP_CHECK    = "TAMPER_DEEP_CHECK";     // { request } — next version: service worker → top frame's bridge: search for known-attack signs
 // Tamper Guard warning window / Protections page → SW:
 export const MSG_GET_TAMPER_WARNING   = "GET_TAMPER_WARNING";    // {} → warning model for the sender's ?w= (C28)
 export const MSG_TAMPER_WARNING_CHANGED = "TAMPER_WARNING_CHANGED"; // { id } — service worker → warning window: fetch the model again (5.1.3)

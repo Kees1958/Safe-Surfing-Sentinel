@@ -9,7 +9,7 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
-## 2.2.1 (2026-12-08)
+## 2.2.2 (2026-12-08)
 
 **Fake password field** (owner 2026-12-08). A text field whose typing CSS shows as dots (`-webkit-text-security`)
 counts as a password field: `security/password-form-guard.js` and `security/sec-form-submit-hook.js` (at submit, ≤ 20
@@ -41,7 +41,19 @@ Known limit: touch and pen are not guarded.
 
 **Backup code vs card number**: the never-share codes part skips a 13–19 digit number that passes Luhn.
 
-**tools 2.2.1:** version only (the new protections are tested by 3P Matrix's suite and a real-Chrome probe).
+**tools 2.2.2:** version only (the new protections are tested by 3P Matrix's suite and a real-Chrome probe).
+
+## 2.2.1 (2026-12-08)
+
+**ClickFix: more command patterns** (owner 2026-12-08, as 3P Matrix 6.1.1). `security/scam-guard-page.js` CHEAP_MARKERS,
+STRONG_PATTERNS and WEAK_PATTERNS are the same block as 3P Matrix 6.1.1 (identical before the change, identical after).
+STRONG gains pcalua -a, cmdkey + schtasks, cmd /v:on|/d /q /c, %CMDCMDLINE%, cmd /c curl … .exe, cmd /c %TEMP% … .bat,
+[Convert]:: + $env:ComSpec, Invoke-Command … base64string, Invoke-WebRequest … wscript, a `<#` verification comment, a
+shell command with a captcha/verification comment, a whole `<html>` document with navigator.clipboard,
+$(echo … | base64 -d), openssl base64 -d | sh/osascript, base64 -d | osascript, nc -e /bin/sh, python -c with
+subprocess/os.system + a download. WEAK (with INSTRUCTION_PHRASES only): -ep/-executionpolicy bypass|unrestricted,
+irm/iwr … | iex, curl/wget -o /tmp/… && …. Not taken over: 3P Matrix's lure-page warning (owner: SSS stays silent,
+zero config — the clipboard block is enough). Checked against sample payloads and benign commands; tools unchanged.
 
 ## 2.2.0 (2026-12-07)
 

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Safe Surfing Sentinel",
   "short_name": "SSS",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Zero-configuration browser protection which warns you for scams, snooping and skimming risks",
   "minimum_chrome_version": "154",
   "permissions": [

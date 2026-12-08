@@ -490,6 +490,9 @@
             // next version
             'comspec', 'for /f', '\\\\', 'net use', '/dev/tcp', '/dev/udp', '[char]', ':~', '$env:', 'add-type',
             'getconsolewindow', 'mppreference', 'frombase64string', '-f ',
+            // 2.2.1 (owner 2026-12-08) — the techniques added to STRONG/WEAK below
+            'pcalua', 'schtasks', 'openssl', '<#', '<html', 'ncat', 'netcat', 'nc ', '/bin/', '%temp%', 'invoke-command',
+            'subprocess', 'os.system', '$(echo',
         ];
         // STRONG — each requires an execution/obfuscation COMBINATION, never a
         // bare tool name. Always blocked.
@@ -547,6 +550,39 @@
             // decoded base64 run straight away
             /\bfrombase64string\b[^\n]{0,240}?\b(?:iex|invoke-expression|\[scriptblock\]::create|reflection\.assembly\]::load)/i,
             /\b(?:iex|invoke-expression)\b[^\n]{0,240}?\bfrombase64string\b/i,
+            // 2.2.1 (owner 2026-12-08) — more shapes only malware uses:
+            // the Program Compatibility Assistant (pcalua -a) used to start a downloader or a shell
+            /\bpcalua(?:\.exe)?\b[^\n]{0,40}?-a\b[^\n]{0,200}?\b(?:curl|wget|powershell|pwsh|cmd|mshta|wscript|cscript|start-process|saps)\b/i,
+            // a stored credential and a scheduled task planted in one pasted line
+            /\bcmdkey\b[^\n]{0,300}?\bschtasks\b/i,
+            /\bschtasks\b[^\n]{0,300}?\bcmdkey\b/i,
+            // cmd started quiet with delayed expansion or AutoRun off (/v:on /q /c, /d /q /c), or reading its own
+            // command line back (%CMDCMDLINE%, used to close the window it runs in)
+            /\bcmd(?:\.exe)?\s+\/(?:v:on|d)\s+\/q\s+\/c\b/i,
+            /\bcmd(?:\.exe)?\b[^\n]{0,120}?\/c\b[^\n]{0,300}?%cmdcmdline%/i,
+            // cmd /c downloading a program or script with curl, or running a batch file it wrote to %TEMP%
+            /\bcmd(?:\.exe)?\s+\/c\b[^\n]{0,200}?\bcurl(?:\.exe)?\b[^\n]{0,240}?\.(?:exe|bat|cmd|ps1|vbs|hta|msi)\b/i,
+            /\bcmd(?:\.exe)?\b[^\n]{0,60}?\/c\b[^\n]{0,200}?%temp%[^\n]{0,120}?\.(?:bat|cmd|exe|vbs|ps1)\b/i,
+            // a .NET [Convert] decode fed to cmd through $env:ComSpec
+            /\[?convert\]?::[^\n]{0,300}?\$env:comspec\b/i,
+            /\$env:comspec\b[^\n]{0,300}?\[?convert\]?::/i,
+            // Invoke-Command over a base64 payload; a download handed to the Windows Script Host
+            /\binvoke-command\b[^\n]{0,240}?base64string\b/i,
+            /\binvoke-webrequest\b[^\n]{0,240}?\b[wc]script(?:\.exe)?\b/i,
+            // a PowerShell block comment that poses as a verification step (<# Verification … #>, <# captcha … #>)
+            /<#[^\n]{0,80}?(?:verif|captcha|not a robot|human)/i,
+            // a shell command whose comment talks about a captcha or a verification code (no URL needed)
+            /\b(?:cmd|powershell|pwsh|bash|sh|zsh|osascript)\b[^\n]{0,400}?(?:#|\brem\s|::)[^\n]{0,200}?(?:captcha|not a robot|verify you are human|verification (?:id|code|step))/i,
+            // a whole HTML document put on the clipboard together with its own clipboard script
+            /^\s*<html\b[\s\S]{0,1800}?navigator\.clipboard/i,
+            // POSIX: base64 decoded inside a command substitution, or by openssl, straight into a shell or AppleScript
+            /\$\(\s*echo\b[^\n]{0,400}?\|\s*base64\s+(?:-d|--decode|-D)\b/i,
+            /\bopenssl\s+(?:base64|enc\s+-(?:base64|a))\b[^\n]{0,40}?-d\b[^\n]{0,200}?\|\s*(?:sudo\s+)?(?:(?:ba|z|k|da)?sh|osascript)\b/i,
+            /\bbase64\s+(?:-d|--decode|-D)\b[^\n]{0,80}?\|\s*osascript\b/i,
+            // netcat reverse shell (nc / ncat / netcat -e /bin/sh)
+            /\b(?:nc|ncat|netcat)\b[^\n]{0,120}?\s-e\s+\/bin\/(?:ba|z|da)?sh\b/i,
+            // python one-liner running a downloader or shell through subprocess / os.system
+            /\bpython[0-9.]*\s+-c\b[^\n]{0,240}?\b(?:subprocess|os\.system)\b[^\n]{0,240}?(?:https?:|\bcurl\b|\bwget\b)/i,
         ];
         // Next version — the "verification" lure: a command with a URL, network path or program file, followed on the
         // same line by a comment (#, rem, ::) that talks about robots, captchas or verifying. Always blocked.
@@ -571,6 +607,13 @@
             /(?:^|[\s;&|])net\s+use\s+(?:[a-z]:|\*|\\\\)/i,
             // download, make executable, run
             /\b(?:curl|wget)\b[^\n]{0,200}?\bchmod\s+(?:\+x|[0-7]{3,4})\b[^\n]{0,120}?(?:&&|;)\s*(?:\.\/|\/tmp\/|\$TMPDIR|~\/)/i,
+            // 2.2.1 (owner 2026-12-08) — also in real install guides, so only with ClickFix instructions on the page:
+            // PowerShell with its script policy switched off on the command line
+            /\b(?:powershell|pwsh)(?:\.exe)?[^\n]{0,120}?-(?:ep|ex|executionpolicy)\s+(?:bypass|unrestricted)\b/i,
+            // a script fetched with irm/iwr and piped into iex (Scoop and Windows tweak tools document this)
+            /\b(?:irm|iwr)\b[^\n]{0,200}?\|\s*(?:iex|invoke-expression)\b/i,
+            // a download saved to /tmp and followed by another command
+            /\b(?:curl|wget)\b[^\n]{0,200}?\s-[oO]\s*\/tmp\/\S+[^\n]{0,120}?(?:&&|;)/i,
         ];
         // Instructions only a ClickFix page shows (lower case; '+' compared without
         // the spaces around it — "Win + R" = "win+r").

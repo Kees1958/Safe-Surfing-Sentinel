@@ -8,15 +8,23 @@
     "build:icons": "node build-icons.mjs",
     "package-release": "node package-release.mjs",
     "e2e:exfil": "node e2e-exfil-channels.mjs --extension ..",
-    "test:every-site": "node test-every-site-rules.mjs",
-    "test:safer-regions": "node test-safer-region-rules.mjs",
+    "test:every-site": "node --import ./psl-node.mjs test-every-site-rules.mjs",
+    "test:safer-regions": "node --import ./psl-node.mjs test-safer-region-rules.mjs",
     "e2e:every-site": "node e2e-every-site-exfil.mjs --extension ..",
     "sync:lists": "node sync-shared-lists.mjs --github",
-    "check:lists": "node sync-shared-lists.mjs --check"
+    "check:lists": "node sync-shared-lists.mjs --check",
+    "test:site-scorer": "node --import ./psl-node.mjs test-site-scorer.mjs",
+    "check": "npm run -s lint && node check-no-eval.mjs --extension .. && node check-mv3.mjs .. && node check-magic-numbers.mjs --extension .. && npm run test:site-scorer && npm run test:every-site && npm run test:safer-regions && node package-release.mjs --extension .. --docs ..",
+    "lint": "eslint -c eslint.config.json --no-eslintrc ../background.js ../core ../data ../util ../ui ../lib ../security"
   },
   "devDependencies": {
     "eslint": "8.57.0",
     "sharp": "^0.33.0",
-    "playwright": "1.47.2"
+    "playwright": "1.47.2",
+    "terser": "5.51.4",
+    "acorn": "^8.12.1",
+    "acorn-walk": "^8.3.4",
+    "eslint-scope": "7.2.2",
+    "espree": "^9.6.1"
   }
 }

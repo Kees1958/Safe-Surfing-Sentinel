@@ -13,7 +13,8 @@
     "tabs",
     "scripting",
     "alarms",
-    "activeTab"
+    "activeTab",
+    "publicSuffix"
   ],
   "host_permissions": ["<all_urls>"],
   "content_security_policy": {

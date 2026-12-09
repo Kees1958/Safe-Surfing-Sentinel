@@ -14,6 +14,8 @@
 import { WHITELIST_FILE_FORMAT, WHITELIST_FILE_VERSION } from "./constants.js";
 import { allowListSites } from "../core/site-locks.js";
 
+const EXPORT_JSON_INDENT = 2;   // spaces per level in the exported whitelist file (readable by hand)
+
 export function exportWhitelistFile(state, extensionVersion) {
   const payload = {
     format: WHITELIST_FILE_FORMAT,
@@ -22,7 +24,7 @@ export function exportWhitelistFile(state, extensionVersion) {
     extensionVersion: extensionVersion || null,
     sites: allowListSites(state)
   };
-  return JSON.stringify(payload, null, 2);
+  return JSON.stringify(payload, null, EXPORT_JSON_INDENT);
 }
 
 // `sites` entries are { site, sessionOnly } (our own export, core/site-locks.js allowListSites) or, as a

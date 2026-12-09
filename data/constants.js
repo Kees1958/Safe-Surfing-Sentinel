@@ -27,7 +27,7 @@ export const PRODUCT_NAME = "Safe Surfing Sentinel";
 // this table entirely. A domain-list hit names a shared platform (netlify.app, duckdns.org, ...), not
 // something about the specific site visited — millions of benign sites share the same platform domain,
 // so it has no power to single out THIS visit and shouldn't drive an auto-raise. It still feeds the
-// scam/URL score (core/site-scorer.js scamHostLookup, contributing only). Replaced by three structural
+// scam/URL score (core/site-scorer.js, lib HostList — contributing only). Replaced by three structural
 // per-visit signals that ARE site-specific: plain HTTP, a bare public IP address, an unusual port.
 export const AUTO_LEVEL_SOURCE = Object.freeze({
   ADULT:         "adult",          // data/network-data.js HIGH_RISK_HOSTNAMES (the high-risk/adult site list)
@@ -270,7 +270,7 @@ export const NO_TAB_ID            = -1;       // webRequest: request not tied to
 
 // ── High-risk tab override (4.7.0) ───────────────────────────────────────────
 // A second, independent tab band: tabs whose site has been SCORED phishing this browser session
-// (core/badge.js severity, set by core/online-checks.js) get every alsoHighRisk protection
+// (core/badge.js severity, set by the site check) get every alsoHighRisk protection
 // (data/protections.js) regardless of the slider — same session-rules mechanism as the level-lock
 // tab band above (core/rule-builder.js buildSessionRules), one reserved group index/priority band so
 // it never collides with a level-lock band on the SAME tab (both may be active at once).
@@ -362,51 +362,37 @@ export const SCRIPT_ID_SUFFIX = Object.freeze({
 export const PLATFORM_OS_MAC = "mac";
 export const NOEVAL_EXTRA_EXCLUDES = Object.freeze(["*://*/*login*", "*://*/*Login*", "*://*/*LOGIN*", "*://*/*.aspx*"]);
 
-// ── Suspicious-site detection (stage 1 local / stage 2 online) ───────────────
+// ── Suspicious-site detection (local only — next version: no online stage) ───
 export const SCORE = Object.freeze({
   SUSPECT_AT:           -30,   // ≤ this → orange badge + warning dialog (warnSuspiciousSites)
   PHISHING_BELOW:       -60,   // < this → red badge "!" + phishing dialog
-  // 4.4.0: the weights shared with downloads come from DownloadSentinel's SCORING_CONFIG (single source) —
-  // they were typed copies here and had drifted (LOOKALIKE_SITE stayed −45 after DS 3.5.0 made it −35).
+  // The weights shared with downloads come from the shared library's SCORING_CONFIG (single source).
   IP_HOST:              DS_SCORING.IP_HOST_PENALTY,          // first-party host is a bare public IP address
   NON_STANDARD_PORT:    -15,   // first-party URL uses an explicit port outside USUAL_PORTS
   PLAIN_HTTP:           -15,   // first-party page over plain HTTP
-  SPAM_TLD_RISK:         60,   // 0-100 risk fed into the TLD family for HaGeZi-listed TLDs (→ −30)
-  TLD_BASE:             DS_SCORING.HOST_TLD_BASE_SCORE,
-  DOMAIN_LIST_BASE:     DS_SCORING.HOST_DOMAIN_BASE_SCORE,
-  HOST_LIST_BASE:       DS_SCORING.HOST_LIST_BASE_SCORE,
-  // SSS 1.0.1 (owner decision 2026-11-26): 0-100 risk value for every data/scam-host-list.js hit — one
-  // shared number for the merged HaGeZi+Kees1958 list (was 3 different values: 60/65/50 per source,
-  // see that file's header). Scaled through HOST_LIST_BASE exactly like the old HostList hits were.
-  SCAM_HOST_RISK:        55,
+  // Next version (owner 2026-12-09, as 3P Matrix 6.2.0): HaGeZi TLD with exceptions — every listed TLD the same
+  // weight; when it is the only sign (nothing ≤ the stacking level next to it) it weighs less (warns at High / Strict).
+  ABUSED_TLD:           -30,
+  ABUSED_TLD_ALONE:     -20,
+  DOMAIN_LIST_BASE:     DS_SCORING.HOST_DOMAIN_BASE_SCORE,   // Curated DDNS (lib SuspiciousDomains)
+  HOST_LIST_BASE:       DS_SCORING.HOST_LIST_BASE_SCORE,     // Combined hosts (lib HostList)
   SKETCHY_URL_BASE:     DS_SCORING.HOST_SKETCHY_URL_BASE,
   LOOKALIKE_BRAND:      DS_SCORING.LOOKALIKE_BRAND_SCORE,
-  LOOKALIKE_SITE:       DS_SCORING.LOOKALIKE_SITE_SCORE,     // −35 since DS 3.5.0 (was −45 here)
-  // 4.4.0: a platform hit that is the ONLY real signal counts 1/PLATFORM_SOLO_DIVISOR (DS rule "RiskyHosting
-  // solo mitigation", now also for the site check) — see core/site-scorer.js combine().
+  LOOKALIKE_SITE:       DS_SCORING.LOOKALIKE_SITE_SCORE,
+  // A platform hit that is the ONLY real signal counts 1/PLATFORM_SOLO_DIVISOR — see core/site-scorer.js combine().
   PLATFORM_SOLO_DIVISOR: DS_SCORING.RISKY_HOSTING_SOLO_DIVISOR,
-  RDAP_YOUNG:           DS_APP.RDAP_YOUNG_SCORE,    // registered < RDAP_YOUNG_DAYS ago (4.4.1: from DS, single source)
-  RDAP_RECENT:          DS_APP.RDAP_RECENT_SCORE,   // registered < RDAP_RECENT_DAYS ago
-  RDAP_NO_DATE:         DS_APP.RDAP_NO_DATE_SCORE,  // 4.3.4: a real RDAP answer WITHOUT a registration date (DownloadSentinel 3.3.0 rule);
-                               // a failed/unreachable lookup or no RDAP service at all stays 0
-  DNS_BLOCKED:          -100,  // a threat-intel resolver blocks the domain (hard rule)
-  // 4.4.9: data/active-threat-hosts.js — a floor applied directly in core/site-scorer.js,
-  // only when BOTH the host matches AND the path looks like that campaign's delivery
-  // vehicle (RISKY_DELIVERY_EXT_RE — an archive/executable, not a source/content file);
-  // not run through the shared CombinationScoring family system; see that file's header
-  // for why. 4.5.8: −40 → −30 (user decision 2026-11-06) — the list is a dated snapshot, not a
-  // live feed. Exactly SUSPECT_AT: orange badge; crosses SITE_DIALOG_FROM at every level (1.0.1: MILD
-  // included — see that table's own note). Downloads: "Probably Inconclusive" alone (THRESHOLD_QUESTIONABLE). A floor, not an
-  // addend: other signals change the verdict only when they already score below it on their own.
-  ACTIVE_THREAT_HOST:   -30,
-  // DOWNLOAD_NO_CLICK removed (SSS 1.0.0, owner decision 2026-11-26) — it only fed the download-score.js
-  // check, which is gone with Download Protection.
-  // Next version (owner 2026-12-07, as 3P Matrix) — a page opened from a WordPress system folder (lib SketchyUrlCheck
-  // .hackedWordPressPage): a strong signal, warns on its own; still "suspicious" (not below PHISHING_BELOW).
+  // Next version — the link to this page was opened from a chat or webmail page (shared weight, lib ScoringEngineV2).
+  MESSAGE_ORIGIN:       DS_SCORING.MESSAGE_ORIGIN_SCORE,
+  // Next version — the registered domain starts with "www-" (a level-1 hard fact: always warns, red).
+  WWW_DOMAIN:           DS_SCORING.LOOKALIKE_SITE_SCORE,
+  // A page opened from a WordPress / Joomla / Drupal / Magento system folder (lib SketchyUrlCheck): a strong signal,
+  // warns on its own; still "suspicious" (not below PHISHING_BELOW).
   HACKED_WORDPRESS_PAGE: -45,
-  // Next version — reached through a redirect chain across REDIRECT_CHAIN.MIN_SITES or more sites
-  // (core/redirect-chain.js): a small signal, just past STACK_MIN_SIGNAL (−15) so it adds up with other signs.
-  REDIRECT_CHAIN:       -16,
+  // Reached through a redirect chain across REDIRECT_CHAIN.MIN_SITES or more sites (core/redirect-chain.js): a small
+  // signal that adds up with other signs. One weight for sites and downloads (lib).
+  REDIRECT_CHAIN:       DS_SCORING.REDIRECT_CHAIN_SCORE,
+  // (Next version, owner 2026-12-09: domain age, the DNS filter and the active-threat list are no longer part of the
+  //  site warning; RDAP / DNS serve Tamper Guard only.)
   FLOOR:                -100
 });
 // 4.4.1 — the open-platform tables (DEV_HOSTING_PLATFORMS, ORG_PAGE_PLATFORMS of 4.4.0) moved into the shared
@@ -430,7 +416,7 @@ export const SITE_DIALOG_FROM = Object.freeze({
   [LEVEL.STRICT]: -15
 });
 // Next version — redirect chains (core/redirect-chain.js): sites counted per chain, and the most hops kept per tab.
-export const REDIRECT_CHAIN = Object.freeze({ MIN_SITES: 4, MAX_HOPS: 25 });
+export const REDIRECT_CHAIN = Object.freeze({ MIN_SITES: DS_SCORING.REDIRECT_CHAIN_MIN_SITES, MAX_HOPS: 25 });   // MIN_SITES: lib (sites AND downloads)
 export const SEVERITY = Object.freeze({ NONE: "none", SUSPECT: "suspect", PHISHING: "phishing" });
 export const RDAP_YOUNG_DAYS  = DS_APP.RDAP_YOUNG_DAYS;    // 4.4.1: from DS (single source)
 export const RDAP_RECENT_DAYS = DS_APP.RDAP_RECENT_DAYS;

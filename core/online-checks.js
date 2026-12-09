@@ -1,36 +1,38 @@
 // ── core/online-checks.js ─────────────────────────────────────────────────────
-// Stage 2 — ONLINE checks, run only for sites stage 1 already found suspicious.
+// ONLINE checks: domain age (RDAP) and the DNS threat-intel resolvers, for Tamper Guard only (SSS has no downloads).
 // Only the registered domain / hostname leaves the machine.
+// Next version (owner 2026-12-09, decision B): the site warning no longer uses them — they only ran after the
+// warning had already been decided, so evaluateSite() and its score cache are gone.
 //
 // Public interface:
-//   evaluateSite(local, dnsSettings) — Promise<full result>
-//       local       = core/site-scorer.js scoreLocal() result (must be non-null)
-//       dnsSettings = state.dns { first, second }
-//     → { site, host, score, severity, signals[], checks: { rdap, dns: [] } }
-//   clearScoreCache()                — release the in-memory cache
+//   checkRdap(site) / checkDns(providerId, host) — the ONE domain-age / DNS lookup (Tamper Guard), with the shared
+//                                      6 h answer memory and the skip rules (as 3P Matrix 6.2.0)
+//   clearLookupCache()               — release the shared answer memory
 //
 // Guards:
 //   - every network call has a hard timeout (AbortController) and can only fail
 //     to "unavailable" — an unreachable check is NEVER reported as safe
-//   - results are cached per registered domain (cap SCORE_CACHE_CAP, TTL
-//     SCORE_CACHE_TTL_MS, oldest evicted first)
+//   - answers are kept in the shared lookup memory (capped, TTL — see the lookup section)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
-  SCORE, RDAP_URL, RDAP_TIMEOUT_MS, RDAP_YOUNG_DAYS, RDAP_RECENT_DAYS, DNS_TIMEOUT_MS,
-  DNS_PROVIDER, DNS_NONE, DNS_BLOCK_STYLE, SCORE_CACHE_CAP, SCORE_CACHE_TTL_MS, LOG_PREFIX
+  RDAP_URL, RDAP_TIMEOUT_MS, DNS_TIMEOUT_MS,
+  DNS_PROVIDER, DNS_NONE, DNS_BLOCK_STYLE, SCORE_CACHE_CAP, SCORE_CACHE_TTL_MS
 } from "../data/constants.js";
-import { combine, severityOf } from "./site-scorer.js";
-import { ACTIVE_THREAT_SIGNAL_SOURCE } from "../data/active-threat-hosts.js";
-import { isIpHost } from "../util/domain.js";
+import { isIpHost, isInDomainList } from "../util/domain.js";
+import { BUILTIN_ALL } from "../data/builtin-domains.js";
+import { RiskyHostingSites } from "../lib/downloadsentinel/util/RiskyHostingSites.js";
+import { SuspiciousDomains } from "../lib/downloadsentinel/util/SuspiciousDomains.js";
+import { ReadCapped } from "../lib/downloadsentinel/util/ReadCapped.js";   // capped body reads (security review L2)
 // Domain-age skip rule (platform subdomain / ccTLD without RDAP): DownloadSentinel's own module since 4.3.4
 // (DS 3.3.0 util/DomainAge.js — ported from 3P Matrix 4.3.0; one rule for sites and downloads).
 import { domainAgeNotApplicable } from "../lib/downloadsentinel/util/DomainAge.js";
 
 // NOT_APPLICABLE (4.3.0): the domain age cannot exist for this site (DomainAge.js) — skipped, no score.
-// NO_DATE (4.3.4): RDAP answered but publishes no registration date — scored SCORE.RDAP_NO_DATE (−10).
+// NO_DATE (4.3.4): RDAP answered but publishes no registration date — no domain-age finding.
 export const CHECK_STATUS = Object.freeze({ BLOCKED: "blocked", ALLOWED: "allowed", UNAVAILABLE: "unavailable", SKIPPED: "skipped", NOT_APPLICABLE: "not-applicable", NO_DATE: "no-date" });
 const DAY_MS = 86400000;
+const WWW_PREFIX = "www.";                             // the listed site itself, also with "www." (6.2.0 skip rule)
 
 // ── Fetch with a hard timeout ────────────────────────────────────────────────
 // The timeout covers the WHOLE exchange: request, headers AND body. Until owner review 2026-12-03 the timer was
@@ -38,9 +40,11 @@ const DAY_MS = 86400000;
 // res.arrayBuffer() waiting with no limit. Now the caller passes `readBody` (how to read a 2xx body); it runs inside
 // the timer window and an abort also aborts the body read (AbortError → "timeout").
 // Returns { ok, status, body } — body is the parsed body for a 2xx answer, null otherwise (not read).
+// 6.2.0 (security review L2, rule C50): every body is read with a size cap (lib util/ReadCapped.js) — an over-long
+// answer fails like any unreadable one ("unavailable"), never as a verdict.
 const BODY_READER = Object.freeze({
-  JSON: (res) => res.json(),                            // RDAP
-  BINARY: (res) => res.arrayBuffer()                    // DNS-over-HTTPS wire format
+  JSON: (res) => ReadCapped.json(res, ReadCapped.LIMIT.RDAP),          // RDAP
+  BINARY: (res) => ReadCapped.bytes(res, ReadCapped.LIMIT.DOH)        // DNS-over-HTTPS wire format
 });
 async function fetchWithTimeout(url, init, timeoutMs, readBody) {
   const controller = new AbortController();
@@ -55,8 +59,55 @@ async function fetchWithTimeout(url, init, timeoutMs, readBody) {
 }
 
 // ── RDAP domain age ──────────────────────────────────────────────────────────
-export async function checkRdap(site) {   // 5.2.0 (T3): exported — core/tamper-guard.js reuses this as-is
-  if (!site || isIpHost(site)) return { status: CHECK_STATUS.SKIPPED };
+// As 3P Matrix 6.2.0 (owner 2026-12-09, design §5.4/§5.6) — checkRdap()/checkDns() below are the only network calls
+// (Tamper Guard). Their answers are kept in one shared memory per domain for
+// LOOKUP_CACHE_TTL_MS; only definite answers are kept (a timeout or network error is asked again next time).
+// No lookup at all — the answer is always the same, so the call is wasted:
+//   domain age: a host on the built-in whitelist or on a platform list (its age is the platform's);
+//   DNS:        the built-in whitelist, and a listed platform's OWN host (a DNS blocklist cannot block one file on
+//               github.com without blocking GitHub). A user-made host there (x.duckdns.org) is still checked:
+//               a blocklist CAN block that one name.
+const LOOKUP_CACHE_TTL_MS = SCORE_CACHE_TTL_MS;        // 6 h, the agreed shared memory
+const LOOKUP_CACHE_CAP = SCORE_CACHE_CAP;
+const LOOKUP_KIND = Object.freeze({ RDAP: "rdap", DNS: "dns" });
+const LOOKUP_SKIP_REASON = Object.freeze({
+  WHITELIST: "not looked up (a site on the built-in whitelist)",
+  PLATFORM:  "not looked up (a platform where anyone can publish — its risk is the platform's own)"
+});
+const DEFINITE = Object.freeze(new Set([CHECK_STATUS.ALLOWED, CHECK_STATUS.BLOCKED, CHECK_STATUS.NO_DATE,
+                                        CHECK_STATUS.NOT_APPLICABLE, CHECK_STATUS.SKIPPED]));
+const _lookups = new Map();                            // "kind|key" → { at, result } (guard: TTL + cap, oldest first)
+function lookupCached(kind, key, run) {
+  const k = `${kind}|${key}`;
+  const hit = _lookups.get(k);
+  if (hit && Date.now() - hit.at <= LOOKUP_CACHE_TTL_MS) return Promise.resolve(hit.result);
+  if (hit) _lookups.delete(k);                         // expired: released
+  return run().then((result) => {
+    if (result && DEFINITE.has(result.status)) {
+      _lookups.set(k, { at: Date.now(), result });
+      while (_lookups.size > LOOKUP_CACHE_CAP) _lookups.delete(_lookups.keys().next().value);
+    }
+    return result;
+  });
+}
+export function clearLookupCache() { _lookups.clear(); }
+function isWhitelisted(host) { return isInDomainList(host, BUILTIN_ALL); }
+function isOnPlatformList(host) { return !!RiskyHostingSites.lookup(host) || !!SuspiciousDomains.lookup(host); }
+function isPlatformOwnHost(host) {
+  const risky = RiskyHostingSites.lookup(host);
+  if (risky && risky.host === host) return true;
+  const dom = SuspiciousDomains.lookup(host);
+  return !!dom && (dom.matchedDomain === host || host === WWW_PREFIX + dom.matchedDomain);
+}
+
+export function checkRdap(site) {   // 5.2.0 (T3): exported — core/tamper-guard.js reuses this as-is
+  if (!site || isIpHost(site)) return Promise.resolve({ status: CHECK_STATUS.SKIPPED });
+  if (isWhitelisted(site)) return Promise.resolve({ status: CHECK_STATUS.NOT_APPLICABLE, reason: LOOKUP_SKIP_REASON.WHITELIST });
+  if (isOnPlatformList(site)) return Promise.resolve({ status: CHECK_STATUS.NOT_APPLICABLE, reason: LOOKUP_SKIP_REASON.PLATFORM });
+  return lookupCached(LOOKUP_KIND.RDAP, site, () => fetchRdap(site));
+}
+
+async function fetchRdap(site) {
   const na = domainAgeNotApplicable(site);                 // platform subdomain / ccTLD without RDAP: no call
   if (na) return { status: CHECK_STATUS.NOT_APPLICABLE, reason: na.text };
   try {
@@ -196,7 +247,17 @@ function hasRpzSoa(provider, mnames) {
   return mnames.some((m) => m === suffix || m.endsWith(LABEL_SEPARATOR + suffix));
 }
 
-export async function checkDns(providerId, host) {   // 2.2.0: exported — core/tamper-guard.js reuses this as-is
+export function checkDns(providerId, host) {   // 6.1.0: exported — core/tamper-guard.js reuses this as-is
+  const provider = Object.values(DNS_PROVIDER).find((p) => p.id === providerId);
+  if (provider && providerId !== DNS_NONE && host && !isIpHost(host)) {
+    const base = { provider: provider.id, label: provider.label };
+    if (isWhitelisted(host)) return Promise.resolve({ ...base, status: CHECK_STATUS.NOT_APPLICABLE, reason: LOOKUP_SKIP_REASON.WHITELIST });
+    if (isPlatformOwnHost(host)) return Promise.resolve({ ...base, status: CHECK_STATUS.NOT_APPLICABLE, reason: LOOKUP_SKIP_REASON.PLATFORM });
+  }
+  return lookupCached(LOOKUP_KIND.DNS, `${providerId}|${host}`, () => fetchDns(providerId, host));
+}
+
+async function fetchDns(providerId, host) {
   const provider = Object.values(DNS_PROVIDER).find((p) => p.id === providerId);
   if (!provider || providerId === DNS_NONE) return { status: CHECK_STATUS.SKIPPED };
   const base = { provider: provider.id, label: provider.label };
@@ -232,71 +293,4 @@ export async function checkDns(providerId, host) {   // 2.2.0: exported — core
   } catch (e) {
     return { ...base, status: CHECK_STATUS.UNAVAILABLE, reason: e && e.name === "AbortError" ? "timeout" : "network error — your own DNS may block it" };
   }
-}
-
-// ── Cache (guarded: capped, TTL, oldest evicted) ─────────────────────────────
-const _cache = new Map();   // site → { at, result }
-function cacheGet(site) {
-  const hit = _cache.get(site);
-  if (!hit) return null;
-  if (Date.now() - hit.at > SCORE_CACHE_TTL_MS) { _cache.delete(site); return null; }
-  return hit.result;
-}
-function cachePut(site, result) {
-  _cache.delete(site);
-  _cache.set(site, { at: Date.now(), result });
-  while (_cache.size > SCORE_CACHE_CAP) _cache.delete(_cache.keys().next().value);
-}
-export function clearScoreCache() { _cache.clear(); }
-
-// ── Public ───────────────────────────────────────────────────────────────────
-export async function evaluateSite(local, dnsSettings) {
-  const key = `${local.host}|${dnsSettings.first}|${dnsSettings.second}`;
-  const cached = cacheGet(key);
-  if (cached) return cached;
-
-  const [rdap, dns1, dns2] = await Promise.all([
-    checkRdap(local.site),
-    checkDns(dnsSettings.first, local.host),
-    checkDns(dnsSettings.second, local.host)
-  ]);
-
-  const entries = local.entries.slice();
-  const signals = [];
-  if (rdap.status === CHECK_STATUS.ALLOWED) {
-    const age = rdap.ageDays;
-    const ageScore = age < RDAP_YOUNG_DAYS ? SCORE.RDAP_YOUNG : age < RDAP_RECENT_DAYS ? SCORE.RDAP_RECENT : 0;
-    if (ageScore < 0) entries.push({ score: ageScore, label: `Domain registered ${age} days ago (RDAP)`, source: "RDAP" });
-    signals.push(`Domain registered ${age} days ago (RDAP)`);
-  } else if (rdap.status === CHECK_STATUS.UNAVAILABLE) {
-    signals.push(`Domain age unavailable (${rdap.reason})`);
-  } else if (rdap.status === CHECK_STATUS.NO_DATE) {
-    entries.push({ score: SCORE.RDAP_NO_DATE, label: "Domain age not published by the registry (RDAP)", source: "RDAP" });
-    signals.push("Domain age not published by the registry — treated as recent (RDAP)");
-  } else if (rdap.status === CHECK_STATUS.NOT_APPLICABLE) {
-    signals.push(`Domain age ${rdap.reason}`);
-  }
-
-  let { score } = combine(entries);
-  [[dns1, "first"], [dns2, "second"]].forEach(([r, which]) => {
-    if (r.status === CHECK_STATUS.BLOCKED) { score = SCORE.DNS_BLOCKED; signals.push(`Blocked by ${r.label} — ${which} DNS check`); }
-    else if (r.status === CHECK_STATUS.ALLOWED) signals.push(`Clean on ${r.label} — ${which} DNS check`);
-    else if (r.status === CHECK_STATUS.UNAVAILABLE) signals.push(`${r.label} check unavailable (${r.reason})`);
-  });
-  // 4.4.9: same floor as core/site-scorer.js scoreLocal() — re-applied here because this
-  // function recombines from local.entries via combine() itself, which would otherwise
-  // let CombinationScoring's family system (ActiveThreatHost has no family registered
-  // there on purpose — see data/active-threat-hosts.js) drop the signal again.
-  if (local.entries.some((e) => e.source === ACTIVE_THREAT_SIGNAL_SOURCE)) {
-    score = Math.min(score, SCORE.ACTIVE_THREAT_HOST);
-  }
-
-  const result = {
-    site: local.site, host: local.host, score, severity: severityOf(score),
-    signals: [...local.signals, ...signals],
-    checks: { rdap, dns: [dns1, dns2] }
-  };
-  cachePut(key, result);
-  if (score !== local.score) console.info(LOG_PREFIX, `online checks moved ${local.host} from ${local.score} to ${score}`);
-  return result;
 }

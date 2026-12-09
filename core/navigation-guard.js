@@ -8,9 +8,11 @@
 // unticked it in the popup. Inactive → nothing is scored, no dialog, neutral badge.
 // Stage 1 (local, ~0.4 ms) runs here. 4.4.1: the dialog opens when site-scorer dialogDecision() says so —
 // score at or below SITE_DIALOG_FROM[the site's level], or a site exception (known bad, impersonation);
-// the dialog page then asks for stage 2. A suspicious score below the line gets the orange badge only.
+// the dialog page then asks for the signs to show. Next version (as 3P Matrix 6.2.0): below the line nothing is shown
+// (no badge without a warning).
 //
 // Public interface:
+//   warningContext(tabId, site)     — the scoring context of the warning this tab got for this site, or null
 //   checkNavigation(details, state, warn = true) — 5.1.3: part of background.js's top-page request listener
 //                                     (webRequest.onBeforeRequest, main_frame; was webNavigation.onBeforeNavigate, which
 //                                     fires for every frame). warn = false: score and remember the risk, no redirect
@@ -56,6 +58,18 @@ export async function allowOnce(tabId, site) {
 
 export function releaseTab(tabId) {
   _allowedOnce.ready().then(() => { if (_allowedOnce.map.delete(tabId)) _allowedOnce.save(); });
+  _warnContext.delete(tabId);                                  // released with the tab
+}
+
+// Next version (as 3P Matrix 6.2.0) — the context the warning was decided with (level, chat/webmail origin, redirect
+// chain), per tab, so the warning page (MSG_EVALUATE_SITE) shows the same signs. Memory only; bounded by open tabs
+// (releaseTab), one entry per tab (the latest warning). Lost on a service-worker restart: the page then re-scores
+// without the origin.
+const _warnContext = new Map();          // tabId → { site, context }
+function rememberContext(tabId, site, context) { _warnContext.set(tabId, { site, context }); }
+export function warningContext(tabId, site) {
+  const e = _warnContext.get(tabId);
+  return e && e.site === site ? e.context : null;
 }
 
 export function warningUrlFor(url, reason = null, referrer = "") {
@@ -87,10 +101,15 @@ export async function checkNavigation(details, state, warn = true, context = {})
   const once = _allowedOnce.map.get(details.tabId);
   if (once && once.includes(site)) return;                          // keep the risk colour, no dialog
 
-  const local = scoreLocal(details.url, context);
+  // Next version (as 3P Matrix 6.2.0): the site's level and the page that started the navigation (chat/webmail sign).
+  const fullContext = { ...context, level, initiator: context.initiator ?? details.initiator ?? null };
+  const local = scoreLocal(details.url, fullContext);
   if (!local) { setRisk(details.tabId, site, SEVERITY.NONE); return; }
-  setRisk(details.tabId, site, local.severity);                // badge colour: severity, whatever the dialog decision
-  if (!warn || !dialogDecision(local, level).warn) return;      // 4.4.1: staged by level, exceptions always open it
+  const decision = dialogDecision(local, level);                 // 4.4.1: staged by level, hard facts always open it
+  // Next version (owner 2026-12-09): no badge without a warning — a finding is either worth a warning or shows nothing.
+  setRisk(details.tabId, site, decision.warn ? local.severity : SEVERITY.NONE);
+  if (!warn || !decision.warn) return;
+  rememberContext(details.tabId, site, fullContext);           // the warning page re-scores with the same context
 
   // Not silent: a failed redirect means the user was NOT warned (tab closed meanwhile is the usual cause).
   chrome.tabs.update(details.tabId, { url: warningUrlFor(details.url) }).catch((e) => console.warn(LOG_PREFIX, "warning redirect failed:", e));

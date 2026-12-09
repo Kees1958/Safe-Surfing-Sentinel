@@ -55,17 +55,23 @@ anywhere.
 
 ## alarms
 
-Used to schedule small periodic housekeeping tasks inside the
-extension's own service worker — for example, clearing out
-session-only whitelist exemptions at the next browser start. Not used
-for any tracking or reporting purpose.
+Used for one periodic housekeeping task inside the extension's own
+service worker: the periodic check whether the browser itself is out of
+date. Not used for any tracking or reporting purpose.
 
 ## activeTab
 
-Used alongside `tabs` so the extension can act on the tab the user is
-currently looking at when they interact with the popup, without needing
-broader standing access beyond what `host_permissions` already grants
-for the firewall itself.
+Used when the user opens the popup: it lets the extension ask Chrome
+how many requests its own firewall rules blocked in the tab the user is
+looking at (declarativeNetRequest.getMatchedRules), without the broader
+declarativeNetRequestFeedback permission.
+
+## publicSuffix
+
+Used to find the registrable domain of a web address (for example
+"example.co.uk" for "shop.example.co.uk") from Chrome's own built-in
+public suffix list, instead of shipping a copy of that list inside the
+extension. It reads nothing from the user and shows no install warning.
 
 ## host_permissions: `<all_urls>`
 

@@ -41,12 +41,11 @@ import { defaultState, loadState, saveState, withStateLock, isValidHost } from "
 import { PROTECTION_KEY } from "./data/protections.js";
 import { PAGE_SCAM_REASON_BY_ID, PAGE_SCAM_KIND, LEAVE, ALLOW_FROM } from "./data/page-scam-reasons.js";
 import { DEVICE_CODE_URL_PATTERNS } from "./data/device-code-pages.js";
-import { siteStatus } from "./core/policy.js";
+import { siteStatus, effectiveLevel } from "./core/policy.js";
 import { applyState, applySessionRules, getCompiledRules } from "./core/apply-manager.js";
 import { matchOutcome } from "./core/rule-matcher.js";
 import { computeSaferRegions } from "./core/safer-regions.js";   // automatic only (browser languages) — no editor (SSS 1.0.0)
-import { scoreLocal } from "./core/site-scorer.js";
-import { evaluateSite } from "./core/online-checks.js";
+import { scoreLocal, warningView } from "./core/site-scorer.js";
 import { popupModel, firewallBlockCount } from "./core/view-models.js";
 import * as Badge from "./core/badge.js";
 import * as Guard from "./core/navigation-guard.js";
@@ -307,9 +306,14 @@ const HANDLERS = {
 
   [M.MSG_EVALUATE_SITE]: async (msg, sender) => {
     const state = await loadState();
-    const local = scoreLocal(warningTarget(msg, sender));
+    // Next version (as 3P Matrix 6.2.0): re-scored with the context the warning was decided with (level, chat/webmail
+    // origin, redirect chain); the warning shows the address signs only — no domain age / DNS (owner 2026-12-09).
+    const target = warningTarget(msg, sender);
+    const tp = parseHttpUrl(target);
+    const remembered = sender.tab && tp ? Guard.warningContext(sender.tab.id, registeredDomain(tp.host)) : null;
+    const local = scoreLocal(target, remembered || { level: tp ? effectiveLevel(state, tp) : undefined });
     if (!local) return null;
-    const full = await evaluateSite(local, state.dns);
+    const full = warningView(local);
     if (sender.tab) {
       Badge.setRisk(sender.tab.id, full.site, full.severity);
       // 4.7.0: a PHISHING verdict (or a cleared one) changes the alsoHighRisk tab band — re-apply.

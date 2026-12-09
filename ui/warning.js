@@ -1,6 +1,6 @@
 // ── ui/warning.js — warning dialog controller ─────────────────────────────────
-// Shows the suspicious site (from ?u=), asks the service worker for the full
-// stage 1 + stage 2 evaluation, and sends the user's choice back.
+// Shows the suspicious site (from ?u=), asks the service worker for the signs to show
+// (next version: the address signs only — no online checks), and sends the user's choice back.
 // 4.6.0: ?x=<channel id> (data/exfil-channels.js) — the page tried to send data to a phishing channel and 3P Matrix
 // blocked it: red look, the reason as the first signal, and "Go back" leaves the site (the service worker decides
 // that from this page's own URL, C28).
@@ -117,7 +117,7 @@ function applyPageScamLayout() {
   if (pageScam.cont) $("btnContinue").textContent = pageScam.cont;
   if (pageScam.canTrust === false) $("btnTrust").hidden = true;
   if (pageScam.note) $("warnNote").textContent = pageScam.note;
-  if (!pageScam.scoreSite) { $("warnScore").hidden = true; $("warnChecking").hidden = true; }
+  if (!pageScam.scoreSite) $("warnScore").hidden = true;
 }
 
 async function action(kind) {
@@ -156,13 +156,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!res || !res.ok || !res.data) throw new Error(res && res.error || "not scorable");
     const r = res.data;
     showSeverity(r.severity === SEVERITY.NONE ? SEVERITY.SUSPECT : r.severity);
-    $("warnScore").textContent = `risk score ${r.score}`;
+    // Next version (owner 2026-12-09, as 3P Matrix 6.2.0): users see the signs, never the calculation.
+    $("warnScore").hidden = true;
     showSignals(r.signals);
   } catch (e) {
-    $("warnScore").textContent = "score unavailable";
-    console.warn(LOG_PREFIX, "warning: evaluate", e);     // visible: "score unavailable" above
-  } finally {
-    $("warnChecking").hidden = true;
+    $("warnScore").textContent = "check unavailable";
+    console.warn(LOG_PREFIX, "warning: evaluate", e);     // visible: "check unavailable" above
   }
 });
 

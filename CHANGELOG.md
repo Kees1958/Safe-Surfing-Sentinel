@@ -3,6 +3,20 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.3.0
+
+**The suspicious-site warning is simpler and more accurate.** It judges the web page only (files are not its job), and it shows the reasons, not a score.
+
+**New warning reasons**: a brand name on a much-abused domain ending (rabobank-veilig.click), a page opened from a Joomla, Drupal or Magento system folder, and a link you opened from a chat or webmail page.
+
+**Fewer false alarms**: your own NAS or router address (synology.me and similar) and its usual ports no longer count against a site. The much-abused domain endings now come from one list (HaGeZi, with its exceptions); on its own such an ending only counts at the stricter levels.
+
+**No more online checks for the site warning**: domain age and the DNS filter only ran after the warning was already decided. Tamper protection still uses them, as before. Without a warning, the toolbar icon stays plain.
+
+**Lists release 2026.12.09.**
+
+**Smaller and leaner**: SSS now uses Chrome's own public suffix list (new permission "publicSuffix", no install warning) instead of shipping a copy.
+
 ## 2.2.2
 
 **Fake password fields: a text field made to look like a password field now counts as one.**

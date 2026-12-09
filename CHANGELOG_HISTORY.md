@@ -9,6 +9,20 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## 2.3.0 (2026-12-09)
+
+**Site check = 3P Matrix 6.2.0** (owner 2026-12-09, project doc claude/warning-redesign-2026-12-09.md). core/site-scorer.js is 3PM's: pages only (the file-link part is gone, also in SSS); HaGeZi TLD with exceptions (lib AbusedTlds: −30, −20 when it is the only sign) replaces SuspiciousTlds + spam-tlds scoring; brand + abused TLD is a hard fact (BrandOnAbusedTld); CMS system folders (Joomla/Drupal/Magento) as WordPress; chat/webmail origin (−16); device-vendor DDNS (lib DeviceVendorHosts) gives no sign and its ports are usual; Combined hosts through lib HostList (data/scam-host-list.js stays for the DNR rules). navigation-guard passes the level and initiator, keeps the warning context per tab (released with the tab), and sets no badge without a warning. data/active-threat-hosts.js deleted.
+
+**No DNS / domain age in the site warning** (owner: decision B — they only ran after the warning was decided). evaluateSite and its score cache deleted; MSG_EVALUATE_SITE returns warningView(local); the warning page hides the score and drops the "Checking…" line. Tamper Guard keeps checkRdap/checkDns (owner: "keep it the same as 3PM"), now with 3PM's shared 6 h lookup memory, the whitelist/platform skip rules and capped body reads (lib ReadCapped). SCORE: the RDAP/DNS/active-threat/TLD-scaling entries removed; ABUSED_TLD, ABUSED_TLD_ALONE, MESSAGE_ORIGIN, WWW_DOMAIN added; REDIRECT_CHAIN weight and MIN_SITES from the lib.
+
+**Shared library** copied from 3P Matrix 6.2.0, pruned to the modules SSS reaches (no download modules). PublicSuffixList uses chrome.publicSuffix (permission "publicSuffix"); the 192 KB list is gone from the extension (tools/test-data + tools/psl-node.mjs for the Node tests). Lists synced to Shared_Extension_Utilities e503483 (2026.12.09), mapping as 3P Matrix.
+
+**Permissions**: + publicSuffix; the others are in use (activeTab: the popup's getMatchedRules count). store/CWS-PERMISSIONS.md: alarms and activeTab texts corrected, publicSuffix added.
+
+Zips changed: extension, docs, tools.
+
+**tools 2.3.0:** package-release --stage (terser comment stripping of security/*.js, syntax-checked, as 3P Matrix M1-A); package-lock.json required; check-no-eval, check-mv3, check-magic-numbers (from 3P Matrix); test-site-scorer (from 3P Matrix, no domain age); psl-node; `npm run check` = lint + checks + quick tests + release guard.
+
 ## 2.2.2 (2026-12-08)
 
 **Fake password field** (owner 2026-12-08). A text field whose typing CSS shows as dots (`-webkit-text-security`)

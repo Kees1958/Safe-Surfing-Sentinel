@@ -27,16 +27,21 @@ not for "analytics," not for anything.
 
 ## The online checks
 
-Only when that local check already finds a site suspicious — or finds
-that a page sends something you typed to another site — SSS asks public
-services about that site's **domain name** (for example
-`example.com`). Never the full address, the page content, or anything
-you typed.
+The suspicious-site warning makes no online checks. Only when tamper
+protection finds that a page sends something you typed (a password,
+card number, IBAN or recovery phrase) to another site, or loads a
+suspicious script from one, SSS asks public services about **that other
+site's domain name** (for example `example.com`). Never the full
+address, the page content, or anything you typed.
 
 - **Domain age:** the domain name is looked up at `rdap.org`, the public
   registration directory, to see how recently it was registered.
-- **Security DNS:** the domain name is looked up at two security DNS
-  services, Control D and DNS4EU, to see whether they block it.
+- **Security DNS** (only when something you typed was sent there): the
+  domain name is looked up at two security DNS services, Control D and
+  DNS4EU, to see whether they block it.
+
+Sites on the built-in whitelist, and the own address of a well-known
+hosting platform, are never looked up.
 
 The answers are kept in memory for a few hours, so the same domain is
 not asked about again, and are gone when the browser closes.

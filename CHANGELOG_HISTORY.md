@@ -9,6 +9,22 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## 2.4.0 (test version 2026-12-27, not published)
+
+**Download check** (owner 2026-12-24, reverses 1.0.0): core/download-check.js judges the website's answer (webRequest.onHeadersReceived; main_frame, sub_frame, other), core/download-warnings.js + ui/download-warning.* show it, data/download-signs.js holds texts and settings. Decision = lib WarnPolicy points rule. No "downloads" permission, no pausing, no online check. FilenameAnalysis, ScriptExts, MimeCheck, StagingCheck and user-os.js copied unchanged from 3P Matrix. A server page or a link without a file type (download.php?id=5) is no sign here. Limits: files a page makes itself (blob:), a name given only by the "download" attribute. A file that cannot run on this computer stays quiet unless it is a hard fact.
+
+**Site check**: exact /.well-known/ names and SiteGround's captcha are exempt (lib SketchyUrlCheck WELL_KNOWN_EXEMPT_RE). A system folder scores 0 from a built-in sign-in / payment host and SCORE.SYSTEM_FOLDER_OWN_LINK from the same website, only next to another sign (core/site-scorer.js systemFolderScore); core/redirect-chain.js keeps the initiator.
+
+**Hidden code**: eval / Function / timers are no longer replaced. A report-only header (ID.HDR_ASK_BEFORE_CODE) makes Chrome ask a Trusted Types default policy (security/sec-no-obfuscated-code.js). Why: replacing eval breaks code that uses local variables. Limits: code unpacked before Chrome asks; workers; pages answered by a site's own service worker have no header.
+
+**Dialog blocking** (scam-guard-page.js makeDialogProxy) written new; the uBlock Origin Lite credit is gone with it.
+
+**Own computer**: OWN_COMPUTER_HOSTS (localhost, 127.0.0.1, [::1]) excluded from BLOCK_SUSPICIOUS_3P and BLOCK_3P_HTTP; 127.0.0.2 and 0.0.0.0 stay blocked on purpose. rule-matcher strips the brackets of IPv6 hosts. Not possible: exempting pages on a private address (Chrome's rules take no address ranges for the page).
+
+**Lists** (own copy 2026.12.27, not on GitHub yet): .me in, .info out; sfx.ms; svc.ms as the new type "code-only" (not in BUILTIN_ALL).
+
+**tools 2.4.0:** test-download-check is new and part of `npm run check`.
+
 ## 2.3.0 (2026-12-09)
 
 **Site check = 3P Matrix 6.2.0** (owner 2026-12-09, project doc claude/warning-redesign-2026-12-09.md). core/site-scorer.js is 3PM's: pages only (the file-link part is gone, also in SSS); HaGeZi TLD with exceptions (lib AbusedTlds: −30, −20 when it is the only sign) replaces SuspiciousTlds + spam-tlds scoring; brand + abused TLD is a hard fact (BrandOnAbusedTld); CMS system folders (Joomla/Drupal/Magento) as WordPress; chat/webmail origin (−16); device-vendor DDNS (lib DeviceVendorHosts) gives no sign and its ports are usual; Combined hosts through lib HostList (data/scam-host-list.js stays for the DNR rules). navigation-guard passes the level and initiator, keeps the warning context per tab (released with the tab), and sets no badge without a warning. data/active-threat-hosts.js deleted.

@@ -65,6 +65,14 @@ export const MSG_GET_BROWSER_UPDATE   = "GET_BROWSER_UPDATE";    // {} → band 
 // MSG_RESET_SETTINGS removed (SSS 1.0.0) — the level-slider/DNS/allow-list options page they belonged
 // to (ui/protections.*) is gone; the whitelist page above is the only settings SSS has.
 
+// Download check (next version, core/download-warnings.js) — the warning id comes from the sender's ?w= (C28)
+export const MSG_GET_DOWNLOAD_WARNING    = "GET_DOWNLOAD_WARNING";     // {} → the window's model, or null
+export const MSG_DOWNLOAD_WARNING_ACTION = "DOWNLOAD_WARNING_ACTION";  // { action: DOWNLOAD_WARNING_ACTION.* }
+export const DOWNLOAD_WARNING_ACTION = Object.freeze({
+  CLOSE:         "close",
+  ALWAYS_IGNORE: "alwaysIgnore"                                       // the site goes on the allow list under Scam
+});
+
 // Warning-dialog actions (MSG_WARNING_ACTION.action)
 export const WARNING_ACTION = Object.freeze({
   GO_BACK:       "goBack",

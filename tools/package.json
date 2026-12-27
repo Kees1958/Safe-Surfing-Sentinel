@@ -1,6 +1,6 @@
 {
   "name": "sss-tools",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "Build, verification and release tools for Safe Surfing Sentinel (never shipped).",
@@ -14,7 +14,8 @@
     "sync:lists": "node sync-shared-lists.mjs --github",
     "check:lists": "node sync-shared-lists.mjs --check",
     "test:site-scorer": "node --import ./psl-node.mjs test-site-scorer.mjs",
-    "check": "npm run -s lint && node check-no-eval.mjs --extension .. && node check-mv3.mjs .. && node check-magic-numbers.mjs --extension .. && npm run test:site-scorer && npm run test:every-site && npm run test:safer-regions && node package-release.mjs --extension .. --docs ..",
+    "test:download-check": "node --import ./psl-node.mjs test-download-check.mjs --extension ..",
+    "check": "npm run -s lint && node check-no-eval.mjs --extension .. && node check-mv3.mjs .. && node check-magic-numbers.mjs --extension .. && npm run test:site-scorer && npm run test:download-check && npm run test:every-site && npm run test:safer-regions && node package-release.mjs --extension .. --docs ..",
     "lint": "eslint -c eslint.config.json --no-eslintrc ../background.js ../core ../data ../util ../ui ../lib ../security"
   },
   "devDependencies": {

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safe Surfing Sentinel — Download</title>
+<!-- theme first — sets <html data-theme> before the page is drawn (ui/theme.js) -->
+<script src="theme.js"></script>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="warning.css">
+<link rel="stylesheet" href="tamper-warning.css">
+</head>
+<!-- The download check's warning (core/download-warnings.js opens it in a small window). Same look as the tamper warning
+     (warning.css + tamper-warning.css). The service worker reads the warning id from this page's URL (?w=). -->
+<body>
+<div class="backdrop">
+  <section class="dialog" role="alertdialog" aria-labelledby="dlTitle" aria-describedby="dlAdvice">
+    <div class="dlg-head">
+      <div class="dlg-brand">
+        <img src="../icons/sss_found_32.png" alt="" width="32" height="32">
+        <span class="mono">Safe Surfing Sentinel — Download</span>
+      </div>
+    </div>
+    <h1 id="dlTitle">…</h1>
+    <div class="dlg-site">
+      <span id="dlFile" class="mono dlg-host">…</span>
+      <p id="dlHost" class="tg-description"></p>
+      <ul id="dlSigns" class="tg-signals"></ul>
+    </div>
+    <p id="dlAdvice" class="tg-description">Did you not expect this file, or do you not trust it? Do not open it, and delete it from your Downloads folder.</p>
+    <div class="dlg-actions">
+      <button id="btnOk" class="btn btn-safe" type="button">OK</button>
+      <button id="btnNever" class="btn btn-careful" type="button">Always ignore on this site</button>
+    </div>
+    <p id="dlStatus" class="status-line" role="status" hidden></p>
+    <p class="dlg-note">This is only a warning: the download was not stopped. “Always ignore on this site” silences the scam warnings for this site; you can remove it again on the Whitelist page.</p>
+  </section>
+</div>
+<script type="module" src="focus-ring.js"></script>
+<script src="download-warning.js" type="module"></script>
+</body>
+</html>

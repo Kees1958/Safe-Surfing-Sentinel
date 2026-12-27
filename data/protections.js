@@ -158,7 +158,6 @@
 //   isolatedScripts optional content-script files for the ISOLATED world (4.6.0) — same scope as `scripts`,
 //              for code that must talk to the service worker (MAIN-world code cannot)
 //   matchHosts optional fixed host list the scripts are limited to
-//   extraExcludes optional extra excludeMatches patterns
 //   defaultOff optional true = unticked on install, on reset and for states that predate it (4.3.2)
 //   trustedExempt optional host list exempt from this protection on a first-party visit, at
 //              BUILTIN_EXEMPT_LEVELS only (scope OUTSIDE_SAFER_REGIONS protections always use the
@@ -180,7 +179,7 @@
 //              numbered, not listed as a checkbox; its stored untick is dropped (data/state-storage.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { LEVEL, NOEVAL_EXTRA_EXCLUDES } from "./constants.js";
+import { LEVEL } from "./constants.js";
 import { BUILTIN_PAYMENT } from "./builtin-domains.js";
 
 export const SCOPE = Object.freeze({ EVERY_SITE: "every", OUTSIDE_SAFER_REGIONS: "outside" });
@@ -260,6 +259,7 @@ export const PROTECTION_KEY = Object.freeze({
   BLOCK_CONSENT_FIX:            "blockConsentFix",
   WARN_DEVICE_CODE_PAGES:       "warnDeviceCodePages",
   WARN_XSS_LINKS:               "warnXssLinks",          // 5.1.2
+  WARN_ODD_DOWNLOADS:           "warnOddDownloads",      // next version — core/download-check.js
   ENABLE_SCAM_PROTECTION:       "enableScamProtection",
   // Next version (owner 2026-12-08, as 3P Matrix) — the Scam tab has THREE groups (SCAM_GROUPS): the two new ones below.
   WARN_SENSITIVE_SHARING:       "warnSensitiveSharing",  // "Warn before you share sensitive information" (security/share-guard.js)
@@ -348,7 +348,8 @@ export const SCAM_LIST_ORDER = Object.freeze([
   // group 2 — Warn before you share sensitive information (blocks, then warnings)
   PROTECTION_KEY.BLOCK_CONSENT_FIX, PROTECTION_KEY.BLOCK_SHARED_CODES,
   // group 3 — Warn about suspicious sites and links
-  PROTECTION_KEY.WARN_XSS_LINKS, PROTECTION_KEY.WARN_DEVICE_CODE_PAGES, PROTECTION_KEY.WARN_SUSPICIOUS_SITES,
+  PROTECTION_KEY.WARN_XSS_LINKS, PROTECTION_KEY.WARN_DEVICE_CODE_PAGES, PROTECTION_KEY.WARN_ODD_DOWNLOADS,
+  PROTECTION_KEY.WARN_SUSPICIOUS_SITES,
 ]);
 // Next version (owner 2026-12-08, as 3P Matrix) — the Scam tab's three groups, in order; each lists the rows that
 // `requires` it (core/view-models.js activeProtections; core/policy.js protectionCounts).
@@ -384,8 +385,8 @@ export const PROTECTIONS = Object.freeze([
   // the site warning, like the messaging-bot block (core/exfil-guard.js, data/exfil-channels.js).
   { key: PROTECTION_KEY.BLOCK_LOCAL_NETWORK, num: 1, label: "Block pages from reaching your local network", description: "Stops web pages from probing or connecting to devices on your local network.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.NONE },
   { key: PROTECTION_KEY.BLOCK_WEB_BUNDLES, num: 2, label: "Block Web Bundles (bundled resources that hide code)", description: "Blocks Web Bundle (.wbn) files on every site, also from the site itself — a packaging format that can hide malicious code from inspection.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
-  { key: PROTECTION_KEY.BLOCK_3P_HTTP, num: 3, label: "Block 3P scripts and frames sent over plain, unencrypted HTTP", description: "Blocks third-party scripts and frames sent over plain, unencrypted HTTP instead of HTTPS. Chrome itself blocks or upgrades other plain-HTTP requests on secure pages.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
-  { key: PROTECTION_KEY.BLOCK_SUSPICIOUS_3P, num: 4, label: "Block 3P requests to raw IPs or odd ports", description: "Blocks third-party requests to raw IP addresses or sent over an unusual explicit port — rare for legitimate services.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
+  { key: PROTECTION_KEY.BLOCK_3P_HTTP, num: 3, label: "Block 3P scripts and frames sent over plain, unencrypted HTTP", description: "Blocks third-party scripts and frames sent over plain, unencrypted HTTP instead of HTTPS. Chrome itself blocks or upgrades other plain-HTTP requests on secure pages, and asks you about contact with your own computer.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
+  { key: PROTECTION_KEY.BLOCK_SUSPICIOUS_3P, num: 4, label: "Block 3P requests to raw IPs or odd ports", description: "Blocks third-party requests to raw IP addresses or sent over an unusual explicit port — rare for legitimate services. Contact with a program on your own computer (a company sign-in, for example) is left to Chrome, which asks you.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
   { key: PROTECTION_KEY.BLOCK_ABUSED_TLDS, num: 5, label: "Block 3P scripts and frames from abused TLDs", description: "Blocks third-party scripts and frames from top-level domains disproportionately used for abuse.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
   { key: PROTECTION_KEY.BLOCK_ABUSED_TLDS_LIVE, num: 6, label: "Block 3P WebSocket and WebTransport from abused TLDs", description: "Blocks third-party WebSocket and WebTransport connections to top-level domains disproportionately used for abuse.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
   { key: PROTECTION_KEY.BLOCK_SUSPICIOUS_DOMAINS, num: 7, label: "Block 3P scripts and frames from suspicious domains", description: "Blocks third-party scripts and frames from the suspicious-domains list: free hosting and dynamic-DNS services abused for phishing, and known suspicious sites.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.DNR], whitelist: WHITELIST_EXEMPT.REQUEST },
@@ -415,6 +416,8 @@ export const PROTECTIONS = Object.freeze([
   // opens a page whose address carries script markup (data/constants.js XSS_MARKUP_PATTERNS). Amber warning page,
   // "Continue once" (core/xss-link-guard.js). The DOM-XSS half is a Tamper Protection finding (tgAddressScript).
   { key: PROTECTION_KEY.WARN_XSS_LINKS,          label: "Warn about links with hidden code (XSS)", description: "A link on another website can hide code in its address. If the site you open runs that code, it acts as you: with your sign-in, it can read what you type or make changes in your account. You get a warning first, and you decide whether to continue.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, switchable: false },
+  // Next version (owner 2026-12-24) — the download check, back in SSS in a simple form: warn only, no "downloads" permission.
+  { key: PROTECTION_KEY.WARN_ODD_DOWNLOADS,      label: "Warn when a download does not add up", description: "Warns when a program, script or archive you download hides what it is, or when several things about it are odd: the site, the link or the way it came. The download is not stopped.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.NAVIGATION], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.WARN_SUSPICIOUS_LINKS, switchable: false },
   // 4.6.0: MAIN-world hook catches form.submit() (no submit event); the ISOLATED script asks the service worker
   // (core/password-form.js) and shows the in-page warning.
   { key: PROTECTION_KEY.WARN_PASSWORD_FORMS,     label: "Warn when a password form sends to another site", description: "Warns when a password field you're submitting will send its data to a different site than the one you're on.",       fromLevel: LEVEL.MILD,   scope: SCOPE.EVERY_SITE,        mechanism: [MECH.SCRIPT], scripts: ["security/sec-form-submit-hook.js"], isolatedScripts: ["security/password-form-guard.js"], tab: PROTECTION_TAB.TAMPER, requires: PROTECTION_KEY.WATCH_TAMPER_SENSITIVE, switchable: false },
@@ -434,7 +437,7 @@ export const PROTECTIONS = Object.freeze([
   // safer regions" group (level 3 outside safer regions, levels 4–5 every site) — it is a block, not tamper watching;
   // the level-5 "every eval() blocked" (sec-no-eval-strict.js, strictScripts) is dropped. When it blocks on a page
   // that tamper protection watches closely, the sign tgObfuscatedCode still counts there.
-  { key: PROTECTION_KEY.BLOCK_OBFUSCATED_EVAL,   num: 14, label: "Block obfuscated code execution (eval, Function, timers)", description: "Blocks eval(), Function() and string setTimeout()/setInterval() calls that run obfuscated, disguised code; ordinary code is never touched.", fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.SCRIPT], scripts: ["security/sec-no-obfuscated-code.js"], extraExcludes: NOEVAL_EXTRA_EXCLUDES },
+  { key: PROTECTION_KEY.BLOCK_OBFUSCATED_EVAL,   num: 14, label: "Block obfuscated code execution (eval, Function, timers)", description: "Blocks eval(), Function() and string setTimeout()/setInterval() calls that run obfuscated, disguised code; ordinary code is never touched. Pages with \"login\" or \".aspx\" in the address, and sites with their own strict code rules, are left alone.", fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.SCRIPT, MECH.HEADER], scripts: ["security/sec-no-obfuscated-code.js"], inheritedFrames: true },
   { key: PROTECTION_KEY.BLOCK_NOTIFICATION_PROMPTS, label: "Block notification prompts that appear without a click", description: "Blocks a notification-permission prompt from popping up the moment a page loads, before you've clicked anything.", fromLevel: LEVEL.MILD, scope: SCOPE.EVERY_SITE, mechanism: [MECH.SCRIPT], tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },   // 4.6.0
   { key: PROTECTION_KEY.BLOCK_REDIRECTS_DIALOGS, label: "Block redirects and dialogs from frames", description: "Blocks embedded frames from redirecting the top page or opening dialogs without your interaction.",              fromLevel: LEVEL.HIGH, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.HEADER], alsoHighRisk: true, tab: PROTECTION_TAB.SCAM, requires: PROTECTION_KEY.ENABLE_SCAM_PROTECTION, switchable: false },
   { key: PROTECTION_KEY.BLOCK_EXFIL_WEB_SERVICES, num: 15, label: "Block exfiltrating (phishing) data to web services", description: "Blocks a page sending your data to known phishing-exfiltration web services, and warns about the site.",   fromLevel: LEVEL.SMART, scope: SCOPE.OUTSIDE_SAFER_REGIONS, mechanism: [MECH.DNR], alsoHighRisk: true },   // 4.6.0: block + site warning

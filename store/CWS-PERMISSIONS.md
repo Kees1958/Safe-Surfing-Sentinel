@@ -37,6 +37,10 @@ to detect when a declarativeNetRequest rule blocked a request on the
 current page, so the popup can tell the user something was blocked
 there.
 
+It is also used to look at the name, kind and address of a file the user
+is downloading, to warn when these do not add up (for example a program
+called "invoice.pdf.exe"). The download itself is not touched.
+
 ## tabs
 
 Used to read the URL/host of the active tab so the popup can show the

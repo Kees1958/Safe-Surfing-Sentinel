@@ -3,6 +3,18 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.4.0
+
+**New: a warning when a download does not add up** — a file that hides what it is ("invoice.pdf.exe"), or several odd things together. It only warns: the download is not stopped, and nothing is sent anywhere.
+
+**Fewer false alarms from the site check**: the pages websites use to check that you are human, and links inside the same website or from a known sign-in or payment service, no longer count as signs of a hacked site.
+
+**Hidden code**: the block no longer changes how websites run their own code, so fewer sites break. Pages with "login" or ".aspx" in the address are left alone.
+
+**Your own computer**: contact with a program on your own computer (company sign-in, signature apps) is left to Chrome, which asks you. Your router, printer and other devices at home stay protected.
+
+**Lists**: .me counts as a common ending, .info no longer; two Microsoft addresses for OneDrive and SharePoint added.
+
 ## 2.3.0
 
 **The suspicious-site warning is simpler and more accurate.** It judges the web page only (files are not its job), and it shows the reasons, not a score.

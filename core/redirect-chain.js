@@ -10,6 +10,9 @@
 //   onMainFrameRequest(details) — webRequest.onBeforeRequest, main_frame: one hop (same requestId = a server redirect)
 //   onTopCommitted(details)     — webNavigation.onCommitted, top frame → number of distinct sites in the chain that
 //                                 led here (1 = no redirect through another site)
+//   initiatorOf(tabId)          — next version: the origin that started the navigation now running, or null; ask it
+//                                 BEFORE onTopCommitted(), which ends that navigation
+//   distinctSites(urls)         — next version: the same count for a list of addresses (core/download-check.js)
 //   releaseTab(tabId)           — tabs.onRemoved
 //
 // No history (user requirement): only REGISTERED SITE NAMES of the current chain, in memory, per open tab; a fresh
@@ -25,7 +28,7 @@ import { parseHttpUrl, registeredDomain, isInDomainList } from "../util/domain.j
 const CLIENT_REDIRECT = "client_redirect";          // webNavigation transition qualifier
 const TOP_FRAME_ID = 0;
 
-const _pending = new Map();    // tabId → { requestId, sites[] }  hops of the navigation now running
+const _pending = new Map();    // tabId → { requestId, sites[], initiator }  hops of the navigation now running
 const _committed = new Map();  // tabId → sites[]                  the chain that led to the page now shown
 
 // The site a hop counts as, or null (not http(s), or a built-in-whitelist host).
@@ -47,7 +50,7 @@ export function onMainFrameRequest(details) {
   if (cur && cur.requestId === details.requestId) { pushBounded(cur.sites, siteOf(details.url)); return; }
   const sites = [];
   pushBounded(sites, siteOf(details.url));
-  _pending.set(details.tabId, { requestId: details.requestId, sites });
+  _pending.set(details.tabId, { requestId: details.requestId, sites, initiator: details.initiator ?? null });
 }
 
 export function onTopCommitted(details) {
@@ -61,6 +64,10 @@ export function onTopCommitted(details) {
   _committed.set(details.tabId, chain);
   return new Set(chain).size;
 }
+
+export function initiatorOf(tabId) { return _pending.get(tabId)?.initiator ?? null; }
+
+export function distinctSites(urls) { return new Set(urls.map(siteOf).filter(Boolean)).size; }
 
 export function releaseTab(tabId) {
   _pending.delete(tabId);

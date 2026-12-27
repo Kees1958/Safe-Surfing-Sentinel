@@ -31,7 +31,7 @@ the **GNU GPL v3**. That means:
 ## Third-party components
 
 Safe Surfing Sentinel is built on, and bundles, data and code from other
-open-source projects (uBlock Origin Lite, HaGeZi's DNS blocklists, the
+open-source projects (HaGeZi's DNS blocklists, the
 Public Suffix List, and others). Each keeps its own license and
 attribution. See `THIRD_PARTY_LICENSES.md` for the full list of what's
 included and where it comes from.

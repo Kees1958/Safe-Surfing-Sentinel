@@ -138,7 +138,8 @@ export const STORAGE_KEY_STATE   = "sss_state";           // chrome.storage.loca
 export const STORAGE_AREA_LOCAL  = "local";          // chrome.storage.onChanged area name of STORAGE_KEY_STATE (4.5.4 snapshot)
 export const SESSION_KEY = Object.freeze({           // chrome.storage.session — per-id state that survives a SW restart (core/session-map.js)
   BADGE:        "tldm_badge",                        // core/badge.js: tabId → { count, site, severity }
-  ALLOWED_ONCE: "tldm_allowed_once"                  // core/navigation-guard.js: tabId → sites allowed once
+  ALLOWED_ONCE: "tldm_allowed_once",                 // core/navigation-guard.js: tabId → sites allowed once
+  DOWNLOAD_WARNINGS: "sss_download_warnings"         // core/download-warnings.js: warning id → record (next version)
   // BLOCKED_DOWNLOADS removed (SSS 1.0.0, owner decision 2026-11-26) — Download Protection dropped entirely.
 });
 export const STATE_SCHEMA_VERSION = 6;               // 6 (next version): the Scam tab's two new switches follow an unticked "Enable scam protection"; 5 (4.5.8): untouched old DNS default → Control D + DNS4EU; 4 (4.4.5): locks on a shared-hosting suffix dropped; 3 (4.3.2): default-off protections unticked for older states; 2 (4.2.3): matrixRules global-only
@@ -197,6 +198,7 @@ export const RULE_LOCAL_ID = Object.freeze({
                              // site?" prompt, print() and dialogs, and leaked into its popups) — id kept unused
   HDR_CSP_SUB:          103, // blockRedirectsDialogs — sandbox CSP on frames
   HDR_HIGH_RISK:        110, // retired 5.1.3 (blockHighRiskEval merged into blockObfuscatedEval) — id kept unused
+  HDR_ASK_BEFORE_CODE:  112, // blockObfuscatedEval (next version) — report-only CSP on pages and frames
   ALLOW_ALL_REQUESTS:   120, // 4.4.5: level-1 lock — allowAllRequests for the whole frame tree of the site
   TAB_RESET:            130, // 4.4.5: tab band — cancels the session-level rules inside the locked tab
   // 4.6.0: data exfiltration (phishing kits) — one rule per channel, data/exfil-channels.js. A blocked request on
@@ -343,6 +345,9 @@ export const SANDBOX_CSP_VALUE = "sandbox allow-downloads allow-forms allow-orie
 // (first-party use) while every other origin still has no ws:/wss: source to match against and stays blocked
 // (third-party use, the actual target of this protection). https:/http:/data:/blob:/filesystem: keep covering
 // ordinary fetch/XHR/worker/object-URL traffic to any origin, unaffected by this.
+// blockObfuscatedEval (next version): Chrome asks security/sec-no-obfuscated-code.js about every text that is about to run as
+// code. In the REPORT-ONLY header, so Chrome itself refuses nothing.
+export const CSP_ASK_BEFORE_CODE_VALUE = "require-trusted-types-for 'script'";
 export const CSP_NO_WS_VALUE = "connect-src 'self' https: http: data: blob: filesystem:";
 // CSP_STRICT_SCRIPT_VALUE (blockInlineScripts) removed in 4.7.6: a strict script-src with no
 // nonce/hash has no way to tell the page's OWN inline <script> tags apart from an injected one — both got
@@ -360,7 +365,6 @@ export const SCRIPT_ID_SUFFIX = Object.freeze({
 });
 // 5.1.5 — chrome.runtime.getPlatformInfo().os value of macOS (data/protections.js macScripts).
 export const PLATFORM_OS_MAC = "mac";
-export const NOEVAL_EXTRA_EXCLUDES = Object.freeze(["*://*/*login*", "*://*/*Login*", "*://*/*LOGIN*", "*://*/*.aspx*"]);
 
 // ── Suspicious-site detection (local only — next version: no online stage) ───
 export const SCORE = Object.freeze({
@@ -388,6 +392,9 @@ export const SCORE = Object.freeze({
   // A page opened from a WordPress / Joomla / Drupal / Magento system folder (lib SketchyUrlCheck): a strong signal,
   // warns on its own; still "suspicious" (not below PHISHING_BELOW).
   HACKED_WORDPRESS_PAGE: -45,
+  // Next version (owner 2026-12-23) — the same page, reached by a link on the SAME website: a small sign, like the chat
+  // link; core/site-scorer.js counts it only next to another sign, so it never warns alone.
+  SYSTEM_FOLDER_OWN_LINK: DS_SCORING.MESSAGE_ORIGIN_SCORE,
   // Reached through a redirect chain across REDIRECT_CHAIN.MIN_SITES or more sites (core/redirect-chain.js): a small
   // signal that adds up with other signs. One weight for sites and downloads (lib).
   REDIRECT_CHAIN:       DS_SCORING.REDIRECT_CHAIN_SCORE,

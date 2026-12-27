@@ -28,6 +28,8 @@
 //
 // Download Protection (warnRiskyDownloads/blockRiskyDownloads, VirusTotal, core/download-guard.js and the download
 // UI pages) was removed entirely in SSS 1.0.0 (owner decision 2026-11-26: "remove download guard").
+// Next version (owner 2026-12-24): a simple, warn-only download check is back (core/download-check.js), judged from the
+// website's answer — webRequest.onHeadersReceived for pages, frames and download links; no "downloads" permission.
 //
 // All state mutations go through mutate(): load → change → save → apply, run
 // under withStateLock() so two messages can never interleave.
@@ -61,6 +63,9 @@ import * as BrowserUpdate from "./core/browser-update.js";           // 4.7.0 �
 // Left in place, unreferenced here, rather than deleted outright (see ARCHITECTURE.md note).
 import * as TabSites from "./core/tab-sites.js";
 import * as TabLocks from "./core/tab-locks.js";
+import * as DownloadCheck from "./core/download-check.js";       // next version — warnOddDownloads
+import * as DownloadWarnings from "./core/download-warnings.js"; // … and its warning windows
+import { DOWNLOAD_CHECK, DOWNLOAD_WARNING } from "./data/download-signs.js";
 import * as Exfil from "./core/exfil-guard.js";                 // 4.6.0 — exfiltration block → site warning
 import { leaveSite } from "./core/leave-site.js";               // 4.6.0 — "Go back" that leaves the site
 import { passwordFormDecision, fakeWindowDecision } from "./core/password-form.js"; // 4.6.0 warnPasswordForms; 4.7.0 blockFakeSignInWindow
@@ -160,13 +165,14 @@ chrome.webNavigation.onCommitted.addListener((details) => {
   const p = parseHttpUrl(details.url);
   TabSites.setTopHost(details.tabId, p ? p.host : "");
   Tamper.onCommitted(details.tabId, details.url);       // 5.1.0 — a tracked tab's new page (cooldown or standby)
+  const initiator = RedirectChain.initiatorOf(details.tabId);   // next version: Chrome's commit event does not say it
   const chainSites = RedirectChain.onTopCommitted(details);   // next version: sites the tab passed to get here
   if (!p) return;
   Badge.clearRiskIfOtherSite(details.tabId, registeredDomain(p.host));
   // Next version: a long redirect chain is known only now (Chrome marks a script redirect at commit) — the page is
   // checked once more with it as a signal. Below the line nothing changes; at or past it the warning opens.
   if (chainSites >= REDIRECT_CHAIN.MIN_SITES) {
-    loadState().then((state) => Guard.checkNavigation(details, state, true, { redirectSites: chainSites }))
+    loadState().then((state) => Guard.checkNavigation(details, state, true, { redirectSites: chainSites, initiator }))
       .catch((e) => console.error(LOG_PREFIX, "redirect-chain check:", e));
   }
   loadState().then((state) => Badge.setSiteIcon(siteStatus(state, p).status, details.tabId))
@@ -203,6 +209,10 @@ chrome.webRequest.onBeforeRequest.addListener((details) => {
     .catch((e) => console.error(LOG_PREFIX, "device-code check:", e));
 }, { urls: [...DEVICE_CODE_URL_PATTERNS], types: ["main_frame"] });
 
+// ── Download check (warnOddDownloads, next version) — the state is loaded only for a risky kind of file ──
+chrome.webRequest.onHeadersReceived.addListener((details) => { DownloadCheck.onAnswer(details, loadState); },
+  { urls: ["<all_urls>"], types: [...DOWNLOAD_CHECK.REQUEST_TYPES] }, ["responseHeaders"]);
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   BrowserUpdate.onAlarm(alarm).catch((e) => console.error(LOG_PREFIX, "browser-update check:", e));   // 4.7.0
 });
@@ -229,6 +239,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.windows.onRemoved.addListener((windowId) => {
   TamperWarnings.onWindowRemoved(windowId);             // 5.1.0 — a Tamper Guard warning window closed
+  DownloadWarnings.onDownloadWarningWindowRemoved(windowId)   // next version — a download warning closed
+    .catch((e) => console.warn(LOG_PREFIX, "download warning release:", e));
 });
 
 // ── Input guards (audit finding 11 — C6 / C28) ───────────────────────────────
@@ -278,6 +290,14 @@ function tamperWarningId(sender) {
   if (!sender.url || !sender.url.startsWith(page)) throw new Error("not the Tamper Guard warning");
   const id = new URL(sender.url).searchParams.get(TAMPER_WARNING_ID_PARAM);
   if (!id) throw new Error("bad warning id");
+  return id;
+}
+
+// Next version: the download warning a message is about — ONLY from the sender's own URL (C28).
+function downloadWarningId(sender) {
+  if (!sender.url || !sender.url.startsWith(chrome.runtime.getURL(DOWNLOAD_WARNING.PAGE))) throw new Error("not the download warning");
+  const id = Number(new URL(sender.url).searchParams.get(DOWNLOAD_WARNING.ID_PARAM));
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("bad warning id");
   return id;
 }
 
@@ -425,6 +445,19 @@ const HANDLERS = {
     if (msg.action === M.TAMPER_WARNING_ACTION.ALWAYS_IGNORE) await mutate((s) => addToAllowList(s, ALLOW_CATEGORY.TAMPER, w.site));
     else if (msg.action !== M.TAMPER_WARNING_ACTION.IGNORE) throw new Error("unknown Tamper Guard action");
     await TamperWarnings.closeWarning(id);
+    return true;
+  },
+
+  // ── Download check (next version) ──
+  [M.MSG_GET_DOWNLOAD_WARNING]: async (msg, sender) => DownloadWarnings.downloadWarningModel(downloadWarningId(sender)),
+
+  [M.MSG_DOWNLOAD_WARNING_ACTION]: async (msg, sender) => {
+    const id = downloadWarningId(sender);
+    const w = await DownloadWarnings.downloadWarningModel(id);
+    if (!w) throw new Error("this warning is no longer available");
+    if (msg.action === M.DOWNLOAD_WARNING_ACTION.ALWAYS_IGNORE) await mutate((s) => addToAllowList(s, ALLOW_CATEGORY.SCAM, w.site));
+    else if (msg.action !== M.DOWNLOAD_WARNING_ACTION.CLOSE) throw new Error("unknown download warning action");
+    await DownloadWarnings.closeDownloadWarning(id);
     return true;
   },
 

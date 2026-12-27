@@ -18,7 +18,9 @@ To decide whether a site is safe, SSS looks at things like:
 
 - the web address (URL/host) of the page you're on or about to visit,
 - the third-party domains a page tries to load scripts or trackers from,
-- signals on the page that look like tampering, scams, or phishing.
+- signals on the page that look like tampering, scams, or phishing,
+- the name, kind and address of a program, script or archive you download
+  (never what is in it).
 
 This first check happens **on your device**, against lists bundled
 inside the extension itself (see `THIRD_PARTY_LICENSES.md` for where

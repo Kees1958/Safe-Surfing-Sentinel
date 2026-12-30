@@ -9,6 +9,15 @@ CHANGELOG_HISTORY.md, since SSS was forked from that project's runtime.
 
 ---
 
+## 2.4.1 (test version 2026-12-29, not published)
+
+**Own computer**: PP_VALUE.SECURITY named `local-network-access`, which Chrome keeps as an alias for `local-network` AND `loopback-network`
+(split in Chrome 145). So blockScpSecurity refused 127.0.0.1 / localhost without a question, against the decision of 2026-12-25 to leave it
+to Chrome; 2.4.0 repaired only the network rules. Now `local-network=()`. Seen in Chromium on a listed high-risk site: permission state of
+`loopback-network` denied -> prompt, `local-network` still denied. Not tested: a real company sign-in. Guard: test-every-site-rules.
+
+**tools 2.4.1:** that guard.
+
 ## 2.4.0 (test version 2026-12-27, not published)
 
 **Download check** (owner 2026-12-24, reverses 1.0.0): core/download-check.js judges the website's answer (webRequest.onHeadersReceived; main_frame, sub_frame, other), core/download-warnings.js + ui/download-warning.* show it, data/download-signs.js holds texts and settings. Decision = lib WarnPolicy points rule. No "downloads" permission, no pausing, no online check. FilenameAnalysis, ScriptExts, MimeCheck, StagingCheck and user-os.js copied unchanged from 3P Matrix. A server page or a link without a file type (download.php?id=5) is no sign here. Limits: files a page makes itself (blob:), a name given only by the "download" attribute. A file that cannot run on this computer stays quiet unless it is a hard fact.

@@ -3,6 +3,10 @@
 (Started with 1.0.0. SSS is a zero-configuration offshoot of 3P Matrix — content firewall; shared
 protection logic carries its own history in that project's own CHANGELOG.md / CHANGELOG_HISTORY.md.)
 
+## 2.4.1
+
+**Your own computer**: on sites where access to Bluetooth, USB and similar devices is blocked, contact with a program on your own computer was still refused without asking. Now Chrome asks you there too. Your router, printer and other devices at home stay protected.
+
 ## 2.4.0
 
 **New: a warning when a download does not add up** — a file that hides what it is ("invoice.pdf.exe"), or several odd things together. It only warns: the download is not stopped, and nothing is sent anywhere.

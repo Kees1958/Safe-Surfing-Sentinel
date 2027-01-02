@@ -160,9 +160,9 @@ try {
   const tamperRegs = regs.filter((r) => r.js.includes(TAMPER_SCRIPT));
   ok("E3: the tamper protection's registrations set matchOriginAsFallback", tamperRegs.length > 0 &&
      tamperRegs.every((r) => r.matchOriginAsFallback === true), tamperRegs);
-  ok("E3: …and only they and Scam protection's do (2.2.0)", regs.filter((r) => r.matchOriginAsFallback === true).every((r) =>
+  ok("E3: …and only they, Scam protection's (2.2.0) and the hidden-code check's (2.4.0) do", regs.filter((r) => r.matchOriginAsFallback === true).every((r) =>
      r.js.includes(TAMPER_SCRIPT) || r.js.includes("security/tamper-guard-bridge.js") ||
-     r.js.includes("security/scam-guard-page.js") || r.js.includes("security/scam-guard-bridge.js")), regs.map((r) => [r.id, r.matchOriginAsFallback]));
+     r.js.includes("security/scam-guard-page.js") || r.js.includes("security/sec-no-obfuscated-code.js") || r.js.includes("security/scam-guard-bridge.js")), regs.map((r) => [r.id, r.matchOriginAsFallback]));
 
   function isWarning(p) { return p.url().includes(C.TAMPER_WARNING_PAGE); }
   function nextWarning(timeout) {
